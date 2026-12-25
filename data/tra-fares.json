@@ -1,0 +1,16 @@
+{
+  "updatedAt": "2026-12-20",
+  "note": "請依台鐵 e 訂通或官方公告填入現行單程區間車票價（雙向共用）。half 留 null 時暫以全票 5 折四捨五入估算；非月票適用範圍請將 tpassEligible 設為 false。",
+  "routes": {
+    "汐科站↔汐止站": { "adult": null, "half": null, "tpassEligible": true },
+    "山佳站↔汐止站": { "adult": null, "half": null, "tpassEligible": true },
+    "汐止站↔鶯歌站": { "adult": null, "half": null, "tpassEligible": true },
+    "四腳亭站↔汐止站": { "adult": null, "half": null, "tpassEligible": true },
+    "松山站↔汐止站": { "adult": null, "half": null, "tpassEligible": true },
+    "三貂嶺站↔汐止站": { "adult": null, "half": null, "tpassEligible": true },
+    "汐止站↔猴硐站": { "adult": null, "half": null, "tpassEligible": true },
+    "牡丹站↔汐止站": { "adult": null, "half": null, "tpassEligible": true },
+    "汐止站↔雙溪站": { "adult": null, "half": null, "tpassEligible": true },
+    "牡丹站↔雙溪站": { "adult": null, "half": null, "tpassEligible": true }
+  }
+}
