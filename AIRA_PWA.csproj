@@ -84,6 +84,7 @@
     <Content Include="core\camera.js" />
     <Content Include="core\config.js" />
     <Content Include="core\i18n.js" />
+    <Content Include="core\icons.js" />
     <Content Include="core\router.js" />
     <Content Include="core\settings.js" />
     <Content Include="core\storage.js" />
@@ -91,7 +92,9 @@
     <Content Include="icons\AIRA_PWA.jpeg" />
     <Content Include="index.html" />
     <Content Include="modules\invoice-log\index.js" />
+    <Content Include="modules\module-manager\index.js" />
     <Content Include="modules\settings\index.js" />
+    <Content Include="modules\travel-log\commercial.js" />
     <Content Include="modules\travel-log\index.js" />
     <Content Include="sw.js" />
     <Content Include="Web.config" />

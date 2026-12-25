@@ -1,5 +1,7 @@
+// modules/invoice-log/index.js - 商業級發票管理模組
 import { openCamera } from '../../core/camera.js';
 import { getModuleName } from '../../core/settings.js';
+import { iconSvg } from '../../core/icons.js';
 import {
     getRecordsByModule,
     saveRecord,
@@ -127,12 +129,12 @@ function openLiveQrScanner() {
         const mask = document.createElement('div');
         mask.style.cssText = 'position:fixed;inset:0;background:#000;z-index:120;display:flex;flex-direction:column;max-width:min(100%, 720px);margin:0 auto;';
         mask.innerHTML = `
-      <div style="padding:0.75rem 1rem;background:rgba(0,0,0,0.85);color:#fff;display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-weight:700;font-size:1rem;">單獨框住「左側 QR」或條碼</span>
-        <button type="button" id="qrLiveClose" style="background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.4);border-radius:999px;padding:0.3rem 0.75rem;cursor:pointer;">關閉</button>
+      <div style="padding:calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;background:rgba(11,18,33,0.92);color:#fff;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-weight:700;font-size:0.96rem;">單獨框住「左側 QR」或條碼</span>
+        <button type="button" id="qrLiveClose" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.3);border-radius:999px;padding:0.3rem 0.8rem;cursor:pointer;font-weight:600;">關閉</button>
       </div>
       <div id="qrLiveReader" style="flex:1;width:100%;overflow:hidden;"></div>
-      <div id="qrLiveHint" style="padding:0.75rem;text-align:center;color:#fde047;font-size:0.875rem;background:rgba(0,0,0,0.85);">
+      <div id="qrLiveHint" style="padding:0.75rem 1rem calc(0.85rem + env(safe-area-inset-bottom));text-align:center;color:#fde047;font-size:0.86rem;background:rgba(11,18,33,0.92);">
         請拉近只框住左側單一 QR Code，掃描成功將自動儲存
       </div>
     `;
@@ -177,7 +179,7 @@ function openLiveQrScanner() {
                     const parsed = parseTaiwanEInvoiceQr(decodedText);
                     if (!parsed) return;
                     if (parsed.isRightQr) {
-                        hintEl.textContent = '⚠️ 掃到右側 QR 了，請往左移一點只框住左側 QR';
+                        hintEl.textContent = '掃到右側 QR 了，請往左移一點只框住左側 QR';
                         return;
                     }
                     closeScanner(parsed);
@@ -199,114 +201,272 @@ function openLiveQrScanner() {
     });
 }
 
-export async function mount(container, { openModuleSwitcher }) {
+function injectInvoiceCommercialStyles() {
+    if (document.getElementById('invCommercialStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'invCommercialStyles';
+    style.textContent = `
+        .inv-commercial-view { background: #f8fafc !important; }
+        .inv-top-actions { display: flex; align-items: center; gap: 0.45rem; }
+        .inv-top-icon-btn {
+            height: 2.2rem; min-width: 2.2rem; padding: 0 0.55rem;
+            border-radius: 0.55rem; border: 1px solid rgba(255,255,255,0.22);
+            background: rgba(255,255,255,0.12); color: #ffffff;
+            display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+            font-size: 0.84rem; font-weight: 600; cursor: pointer; font-family: inherit;
+        }
+        .inv-top-add-desktop { display: none; }
+        .inv-top-btn-label { display: none; }
+
+        .inv-container {
+            width: 100%; max-width: 960px; margin: 0 auto;
+            padding: 0.75rem 1rem calc(5.5rem + env(safe-area-inset-bottom));
+            display: flex; flex-direction: column; gap: 0.85rem;
+        }
+        .inv-period-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.85rem;
+            padding: 0.45rem 0.65rem;
+        }
+        .inv-period-nav-inner { display: flex; align-items: center; gap: 0.5rem; }
+        .inv-period-arrow {
+            width: 2rem; height: 2rem; border-radius: 0.5rem;
+            border: 1px solid #e2e8f0; background: #f8fafc; color: #334155;
+            display: grid; place-items: center; cursor: pointer;
+        }
+        .inv-period-arrow:hover { background: #f1f5f9; }
+        .inv-period-label { font-size: 1.05rem; font-weight: 700; color: #0f172a; min-width: 7.5rem; text-align: center; }
+        .inv-today-btn {
+            border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
+            border-radius: 0.5rem; padding: 0.3rem 0.65rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+        }
+        .inv-today-btn:hover { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+
+        .inv-kpi-card {
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem;
+            padding: 1.05rem 1rem 0.95rem; text-align: center;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        }
+        .inv-kpi-card .inv-hero-val { color: #2563eb; }
+        .inv-kpi-card .inv-draw-pill { background: #f1f5f9; color: #475569; font-weight: 600; font-size: 0.82rem; }
+
+        .inv-panel {
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem; overflow: hidden;
+        }
+        .inv-panel .inv-tabs-bar { padding: 0.15rem 1rem 0; border-bottom: 1px solid #e2e8f0; }
+        .inv-panel .inv-tabs button.active { color: #2563eb; border-bottom-color: #2563eb; }
+        .inv-panel .inv-list-wrap { padding-bottom: 0; }
+        .inv-panel .inv-row { padding: 0.85rem 1rem; border-bottom: 1px solid #f1f5f9; }
+        .inv-panel .inv-row:last-child { border-bottom: none; }
+        .inv-panel .inv-row:hover { background: #f8fafc; }
+        .inv-panel .inv-avatar {
+            width: 2.65rem; height: 2.65rem; border-radius: 0.7rem;
+            background: #eff6ff; border: 1px solid #dbeafe; color: #2563eb;
+            display: grid; place-items: center;
+        }
+        .inv-panel .inv-dot { display: none; }
+
+        .inv-search-inline {
+            display: none; background: #ffffff; border: 1px solid #e2e8f0;
+            border-radius: 0.75rem; padding: 0.45rem 0.75rem;
+        }
+        .inv-search-inline.open { display: flex; align-items: center; gap: 0.5rem; color: #64748b; }
+        .inv-search-inline input {
+            flex: 1; border: none; outline: none; font-size: 0.94rem; background: transparent; color: #0f172a;
+        }
+
+        .inv-form-card {
+            width: 100%; max-width: 680px; margin: 0.85rem auto 2rem;
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem; overflow: hidden;
+        }
+        .inv-form-card .inv-action-row { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+        .inv-form-card .inv-sub-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+            background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;
+        }
+        .inv-form-card .inv-sub-btn.primary {
+            background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8;
+        }
+        .inv-save-top-btn {
+            border: none; background: #2563eb; color: #ffffff;
+            border-radius: 0.55rem; padding: 0.42rem 0.95rem;
+            font-size: 0.88rem; font-weight: 700; cursor: pointer; font-family: inherit;
+        }
+        .inv-mobile-bar {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-top: 1px solid #e2e8f0;
+        }
+        .inv-mobile-bar .nav-item { color: #64748b; font-weight: 600; gap: 0.2rem; }
+        .inv-mobile-bar .nav-item.primary { color: #2563eb; }
+
+        @media (min-width: 768px) {
+            .inv-mobile-only { display: none !important; }
+            .inv-mobile-bar { display: none !important; }
+            .inv-top-icon-btn {
+                border-color: #e2e8f0; background: #f8fafc; color: #334155; padding: 0 0.8rem;
+            }
+            .inv-top-icon-btn:hover { background: #f1f5f9; color: #0f172a; }
+            .inv-top-add-desktop {
+                display: inline-flex; background: #2563eb; border-color: #2563eb; color: #ffffff;
+            }
+            .inv-top-add-desktop:hover { background: #1d4ed8; color: #ffffff; }
+            .inv-top-btn-label { display: inline; }
+            .inv-container { padding: 1.5rem 2rem 2.5rem; gap: 1rem; }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+export async function mount(container, { openModuleSwitcher, goHome }) {
+    injectInvoiceCommercialStyles();
+
+    const safeGoHome = () => {
+        if (typeof goHome === 'function') goHome();
+        else location.hash = '#home';
+    };
+
     container.innerHTML = `
-    <section id="invListView" class="view active inv-theme">
-      <header class="inv-topbar">
-        <button class="inv-circle-btn" id="invMenu" title="切換功能模組">☰</button>
-        <div class="inv-topbar-title" id="invTopbarTitle">${escapeHtml(getModuleName('invoice-log', '發票'))}</div>
-        <div class="inv-pill-group">
-          <button type="button" id="invTopScan" title="掃描發票">📷</button>
-          <button type="button" id="invSearchBtn" title="搜尋發票">🔍</button>
+    <section id="invListView" class="view active inv-commercial-view">
+      <header class="aira-topbar">
+        <div style="display:flex;align-items:center;gap:0.6rem;">
+          <button type="button" class="aira-back-btn inv-mobile-only" id="invBackHome" title="返回總覽">
+            ${iconSvg('chevronLeft', 18)}
+            <span>總覽</span>
+          </button>
+          <div class="aira-topbar-title" id="invTopbarTitle">${escapeHtml(getModuleName('invoice-log', '發票'))}</div>
+        </div>
+        <div class="inv-top-actions">
+          <button type="button" class="inv-top-icon-btn" id="invTopScan" title="掃碼">
+            ${iconSvg('scan', 17)}
+            <span class="inv-top-btn-label">掃碼</span>
+          </button>
+          <button type="button" class="inv-top-icon-btn" id="invSearchBtn" title="搜尋">
+            ${iconSvg('search', 17)}
+            <span class="inv-top-btn-label">搜尋</span>
+          </button>
+          <button type="button" class="inv-top-icon-btn inv-top-add-desktop" id="invTopAdd" title="新增">
+            ${iconSvg('plus', 17)}
+            <span class="inv-top-btn-label">新增</span>
+          </button>
         </div>
       </header>
 
-      <div id="invSearchBar" class="search-bar">
-        <input type="search" id="invSearchInput" placeholder="搜尋發票號碼、店家、統編或備註..." />
-      </div>
-
-      <div class="inv-period-nav">
-        <button type="button" id="invPrevPeriod" title="上一期">‹</button>
-        <div class="inv-period-title" id="invPeriodTitle"></div>
-        <button type="button" id="invNextPeriod" title="下一期">›</button>
-      </div>
-
-      <div class="inv-hero-card">
-        <div class="inv-hero-grid">
-          <div>
-            <div class="inv-hero-label">總發票</div>
-            <div class="inv-hero-val"><span id="invTotalCount">0</span><small>張</small></div>
-          </div>
-          <div>
-            <div class="inv-hero-label">總金額</div>
-            <div class="inv-hero-val"><span id="invTotalAmount">$0</span><small>元</small></div>
-          </div>
+      <div class="inv-container">
+        <div id="invSearchBar" class="inv-search-inline">
+          ${iconSvg('search', 17)}
+          <input type="search" id="invSearchInput" placeholder="搜尋發票號碼、店家、統編或備註..." />
         </div>
-        <div class="inv-draw-pill" id="invDrawDate">開獎日 -</div>
-      </div>
 
-      <div class="inv-tabs-bar">
-        <div class="inv-tabs">
-          <button type="button" data-filter="all" class="active">全部</button>
-          <button type="button" data-filter="電子發票">電子發票</button>
-          <button type="button" data-filter="傳統發票">紙本發票</button>
+        <div class="inv-period-bar">
+          <div class="inv-period-nav-inner">
+            <button type="button" class="inv-period-arrow" id="invPrevPeriod" title="上一期">${iconSvg('chevronLeft', 18)}</button>
+            <div class="inv-period-label" id="invPeriodTitle"></div>
+            <button type="button" class="inv-period-arrow" id="invNextPeriod" title="下一期">${iconSvg('chevronRight', 18)}</button>
+          </div>
+          <button type="button" class="inv-today-btn" id="invTodayPeriod">本期</button>
         </div>
-        <span class="inv-storage-mini" id="invStorageInfo"></span>
+
+        <div class="inv-kpi-card">
+          <div class="inv-hero-grid">
+            <div>
+              <div class="inv-hero-label">總發票</div>
+              <div class="inv-hero-val"><span id="invTotalCount">0</span><small>張</small></div>
+            </div>
+            <div>
+              <div class="inv-hero-label">總金額</div>
+              <div class="inv-hero-val"><span id="invTotalAmount">$0</span><small>元</small></div>
+            </div>
+          </div>
+          <div class="inv-draw-pill" id="invDrawDate">開獎日 -</div>
+        </div>
+
+        <div class="inv-panel">
+          <div class="inv-tabs-bar">
+            <div class="inv-tabs">
+              <button type="button" data-filter="all" class="active">全部</button>
+              <button type="button" data-filter="電子發票">電子發票</button>
+              <button type="button" data-filter="傳統發票">紙本發票</button>
+            </div>
+            <span class="inv-storage-mini" id="invStorageInfo"></span>
+          </div>
+          <main id="invList" class="inv-list-wrap"></main>
+        </div>
       </div>
 
-      <main id="invList" class="inv-list-wrap"></main>
-
-      <nav class="bottom-bar">
-        <button class="nav-item" id="invNavMenu"><span class="ico">🗂️</span><span>模組</span></button>
-        <button class="nav-item" id="invNavList"><span class="ico">🧾</span><span>本期</span></button>
-        <button class="nav-item primary" id="invNavAdd"><span class="ico">＋</span><span>新增</span></button>
-        <button class="nav-item" id="invNavScan"><span class="ico">📷</span><span>掃碼</span></button>
-        <button class="nav-item" id="invNavSearch"><span class="ico">🔍</span><span>搜尋</span></button>
+      <nav class="bottom-bar inv-mobile-bar">
+        <button type="button" class="nav-item" id="invNavMenu">${iconSvg('grid', 20)}<span>模組</span></button>
+        <button type="button" class="nav-item" id="invNavList">${iconSvg('receipt', 20)}<span>本期</span></button>
+        <button type="button" class="nav-item primary" id="invNavAdd">${iconSvg('plus', 22)}<span>新增</span></button>
+        <button type="button" class="nav-item" id="invNavScan">${iconSvg('scan', 20)}<span>掃碼</span></button>
+        <button type="button" class="nav-item" id="invNavSearch">${iconSvg('search', 20)}<span>搜尋</span></button>
       </nav>
     </section>
 
-    <section id="invFormView" class="view">
-      <header class="topbar">
-        <button class="icon-btn" id="invCancel">✕</button>
-        <div class="topbar-title">發票號碼登錄</div>
-        <button class="pill-btn" id="invSave">儲存</button>
+    <section id="invFormView" class="view inv-commercial-view">
+      <header class="aira-topbar">
+        <button type="button" class="aira-back-btn" id="invCancel">
+          ${iconSvg('x', 17)}
+          <span>關閉</span>
+        </button>
+        <div class="aira-topbar-title">發票號碼登錄</div>
+        <button type="button" class="inv-save-top-btn" id="invSave">儲存</button>
       </header>
 
-      <div class="form-wrap">
-        <div class="inv-action-row">
-          <button type="button" id="invScanQrBtn" class="inv-sub-btn">🔍 掃描並直接儲存</button>
-          <button type="button" id="invSnapPhotoBtn" class="inv-sub-btn">📷 拍發票存底</button>
-        </div>
+      <div style="padding:0 0.75rem;">
+        <div class="inv-form-card">
+          <div class="inv-action-row">
+            <button type="button" id="invScanQrBtn" class="inv-sub-btn primary">
+              ${iconSvg('scan', 16)}
+              <span>掃描並直接儲存</span>
+            </button>
+            <button type="button" id="invSnapPhotoBtn" class="inv-sub-btn">
+              ${iconSvg('camera', 16)}
+              <span>拍發票存底</span>
+            </button>
+          </div>
 
-        <div class="focus-row">
-          <span>🧾</span>
-          <input type="text" id="invNumber" class="focus-input inv-input-upper" maxlength="11" placeholder="輸入發票號碼 (例 AB12345678)" />
-        </div>
+          <div class="focus-row">
+            <span style="color:#2563eb;display:grid;place-items:center;">${iconSvg('receipt', 22)}</span>
+            <input type="text" id="invNumber" class="focus-input inv-input-upper" maxlength="11" placeholder="輸入發票號碼 (例 AB12345678)" />
+          </div>
 
-        <div class="form-row">
-          <label for="invType">發票種類</label>
-          <select id="invType">
-            <option value="電子發票">電子發票</option>
-            <option value="傳統發票">傳統發票</option>
-          </select>
-        </div>
+          <div class="form-row">
+            <label for="invType">發票種類</label>
+            <select id="invType">
+              <option value="電子發票">電子發票</option>
+              <option value="傳統發票">傳統發票</option>
+            </select>
+          </div>
 
-        <div class="form-row">
-          <label for="invDate">開立日期</label>
-          <input type="date" id="invDate" />
-        </div>
+          <div class="form-row">
+            <label for="invDate">開立日期</label>
+            <input type="date" id="invDate" />
+          </div>
 
-        <div class="form-row">
-          <label for="invAmount">金額（選填）</label>
-          <input type="number" id="invAmount" inputmode="numeric" placeholder="例如：250" />
-        </div>
+          <div class="form-row">
+            <label for="invAmount">金額（選填）</label>
+            <input type="number" id="invAmount" inputmode="numeric" placeholder="例如：250" />
+          </div>
 
-        <div class="form-row">
-          <label for="invStore">店家 / 備忘</label>
-          <input type="text" id="invStore" placeholder="例如：7-ELEVEN 汐止店" />
-        </div>
+          <div class="form-row">
+            <label for="invStore">店家 / 備忘</label>
+            <input type="text" id="invStore" placeholder="例如：7-ELEVEN 汐止店" />
+          </div>
 
-        <div class="memo-box">
-          <textarea id="invMemo" placeholder="備註：品項、用途或報帳說明..."></textarea>
-        </div>
+          <div class="memo-box">
+            <textarea id="invMemo" placeholder="備註：品項、用途或報帳說明..."></textarea>
+          </div>
 
-        <div class="photo-section">
-          <div class="photo-section-label">發票照片預覽（選填）</div>
-          <img id="invPhotoPreview" class="photo-preview" alt="發票預覽" />
-        </div>
+          <div class="photo-section">
+            <div class="photo-section-label">發票照片預覽（選填）</div>
+            <img id="invPhotoPreview" class="photo-preview" alt="發票預覽" />
+          </div>
 
-        <div class="form-actions" id="invDeleteWrap" style="display:none;">
-          <button type="button" class="danger-btn" id="invDelete">刪除此筆發票</button>
+          <div class="form-actions" id="invDeleteWrap" style="display:none;">
+            <button type="button" class="danger-btn" id="invDelete">刪除此筆發票</button>
+          </div>
         </div>
       </div>
     </section>
@@ -394,7 +554,7 @@ export async function mount(container, { openModuleSwitcher }) {
         if (list.length === 0) {
             listEl.innerHTML = searchQuery.trim()
                 ? `<div class="empty-state">找不到符合條件的發票紀錄</div>`
-                : `<div class="empty-state">${period.title} 目前沒有發票紀錄<br>點擊下方「＋新增」或「📷 掃碼」開始登錄</div>`;
+                : `<div class="empty-state">${period.title} 目前沒有發票紀錄<br>點擊「新增」或「掃碼」開始登錄</div>`;
             return;
         }
 
@@ -418,9 +578,8 @@ export async function mount(container, { openModuleSwitcher }) {
             row.innerHTML = `
         <div class="inv-avatar-wrap">
           ${item.photo
-                    ? `<img class="inv-avatar" src="${item.photo}" alt="發票" />`
-                    : `<div class="inv-avatar">🏪</div>`}
-          <span class="inv-dot"></span>
+                    ? `<img class="inv-avatar" src="${item.photo}" alt="發票" style="object-fit:cover;" />`
+                    : `<div class="inv-avatar">${iconSvg(isPaper ? 'receipt' : 'store', 19)}</div>`}
         </div>
         <div class="inv-row-body">
           <div class="inv-row-store">${escapeHtml(storeTitle)}</div>
@@ -456,6 +615,7 @@ export async function mount(container, { openModuleSwitcher }) {
 
         $('invListView').classList.remove('active');
         $('invFormView').classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     function closeForm() {
@@ -611,9 +771,7 @@ export async function mount(container, { openModuleSwitcher }) {
         });
     });
 
-    $('invMenu').addEventListener('click', openModuleSwitcher);
-    $('invNavMenu').addEventListener('click', openModuleSwitcher);
-    $('invNavList').addEventListener('click', () => {
+    const resetToCurrentPeriod = () => {
         clearHighlight();
         const today = new Date();
         viewYear = today.getFullYear();
@@ -622,8 +780,14 @@ export async function mount(container, { openModuleSwitcher }) {
         searchQuery = '';
         $('invSearchInput').value = '';
         refresh();
-    });
+    };
+
+    $('invBackHome').addEventListener('click', safeGoHome);
+    $('invNavMenu').addEventListener('click', openModuleSwitcher);
+    $('invNavList').addEventListener('click', resetToCurrentPeriod);
+    $('invTodayPeriod').addEventListener('click', resetToCurrentPeriod);
     $('invNavAdd').addEventListener('click', () => openForm(null));
+    $('invTopAdd').addEventListener('click', () => openForm(null));
     $('invCancel').addEventListener('click', closeForm);
 
     const toggleSearch = () => {

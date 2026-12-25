@@ -1,15 +1,9 @@
 {
-  "name": "AIRA_PWA",
-  "short_name": "AIRA_PWA",
-  "start_url": "./index.html",
+  "name": "AIRA",
+  "short_name": "AIRA",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f3f5f8",
-  "theme_color": "#3b82f6",
-  "icons": [
-    {
-      "src": "./icons/AIRA_PWA.jpeg",
-      "sizes": "512x512",
-      "type": "image/jpeg"
-    }
-  ]
+  "background_color": "#0B1221",
+  "theme_color": "#0B1221"
 }

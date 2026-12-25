@@ -1,9 +1,11 @@
-const CACHE_NAME = 'AIRA-pwa-v3';
+const CACHE_NAME = 'AIRA-pwa-v6';
 const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
+    './icons/AIRA_PWA.jpeg',
     './core/config.js',
+    './core/icons.js',
     './core/i18n.js',
     './core/settings.js',
     './core/auth.js',
@@ -11,20 +13,26 @@ const APP_SHELL = [
     './core/camera.js',
     './core/router.js',
     './modules/travel-log/index.js',
+    './modules/travel-log/commercial.js',
     './modules/invoice-log/index.js',
+    './modules/module-manager/index.js',
     './modules/settings/index.js',
     './data/tra-fares.json'
 ];
 
-// 安裝時預先將所有核心檔案快取進手機
 self.addEventListener('install', (e) => {
     e.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+        caches.open(CACHE_NAME).then((cache) =>
+            Promise.all(
+                APP_SHELL.map((url) =>
+                    cache.add(new Request(url, { cache: 'reload' })).catch(() => null)
+                )
+            )
+        )
     );
     self.skipWaiting();
 });
 
-// 啟動時清除舊版快取
 self.addEventListener('activate', (e) => {
     e.waitUntil(
         caches.keys().then((keys) =>
@@ -34,7 +42,6 @@ self.addEventListener('activate', (e) => {
     self.clients.claim();
 });
 
-// 連線時優先抓最新版並更新快取；離線時直接讀本機快取
 self.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET') return;
     if (!e.request.url.startsWith('http')) return;

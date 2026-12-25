@@ -1,7 +1,9 @@
-// core/settings.js - 統一設定中心（字體滑桿 / 語系 / 模組改名 / App 名稱與圖示 / 登入預留）
+// core/settings.js - 統一設定中心（字體滑桿 / 語系 / 模組開關與改名 / 品牌識別 / 驗證預留）
+import { MODULES } from './config.js';
 import { setLanguage, t } from './i18n.js';
 
 export const SETTINGS_STORAGE_KEY = 'aira_pwa_settings_v1';
+const LEGACY_STORAGE_KEYS = ['AIRA_PWA_settings_v1', 'yhc_pwa_settings_v1'];
 const DEFAULT_ICON = './icons/AIRA_PWA.jpeg';
 
 export const DEFAULT_SETTINGS = {
@@ -12,8 +14,11 @@ export const DEFAULT_SETTINGS = {
     moduleNames: {
         'travel-log': '',
         'invoice-log': '',
+        'module-manager': '',
         'settings': ''
     },
+    // 未出現的模組 id 會自動跟隨 core/config.js 的 defaultEnabled
+    enabledModules: {},
     auth: {
         mode: 'local',    // 'local' | 'hr_id' | 'ad' | 'sso'
         apiBaseUrl: '',
@@ -49,7 +54,10 @@ function load() {
     try {
         const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
         if (raw) return deepMerge(DEFAULT_SETTINGS, JSON.parse(raw));
-        // 相容舊版旅遊模組的字體索引（aira_font_idx: 0/1/2）
+        for (const key of LEGACY_STORAGE_KEYS) {
+            const legacyRaw = localStorage.getItem(key);
+            if (legacyRaw) return deepMerge(DEFAULT_SETTINGS, JSON.parse(legacyRaw));
+        }
         const legacyFontIdx = Number(localStorage.getItem('aira_font_idx'));
         if (legacyFontIdx === 1) return deepMerge(DEFAULT_SETTINGS, { fontSize: 18 });
         if (legacyFontIdx === 2) return deepMerge(DEFAULT_SETTINGS, { fontSize: 20 });
@@ -93,6 +101,29 @@ export function getModuleName(moduleId, fallback = moduleId) {
     const custom = state.moduleNames && state.moduleNames[moduleId];
     if (custom && custom.trim()) return custom.trim();
     return t(`module.${moduleId}`, fallback);
+}
+
+export function isModuleEnabled(modOrId) {
+    const mod = typeof modOrId === 'string'
+        ? MODULES.find((m) => m.id === modOrId)
+        : modOrId;
+    if (!mod) return false;
+    if (mod.canDisable === false || mod.category === 'system') return true;
+    const saved = state.enabledModules && state.enabledModules[mod.id];
+    if (typeof saved === 'boolean') return saved;
+    return mod.defaultEnabled !== false;
+}
+
+export function getEnabledFeatureModules() {
+    return MODULES.filter((m) => m.category === 'feature' && isModuleEnabled(m));
+}
+
+export function setModuleEnabled(moduleId, enabled) {
+    const mod = MODULES.find((m) => m.id === moduleId);
+    if (!mod || mod.canDisable === false || mod.category === 'system') {
+        return { ok: false, error: 'CORE_MODULE_LOCKED' };
+    }
+    return saveSettings({ enabledModules: { [moduleId]: Boolean(enabled) } });
 }
 
 export function applySettings() {
