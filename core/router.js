@@ -1,4 +1,4 @@
-// core/router.js - 商業級響應式外殼（電腦側邊欄 / 手機底欄）+ 儀表板首頁 + 動態路由
+// core/router.js - 商業級響應式外殼（電腦側邊欄 / 手機底欄）+ 儀表板首頁 + 動態路由 + QR 分享
 import { MODULES } from './config.js';
 import {
     applySettings,
@@ -32,10 +32,17 @@ const ACCOUNT_PUSH_MOD = {
     category: 'system'
 };
 
+// 本機 localhost 開發預覽時，QR Code 自動對應的正式公開網址
+const PUBLIC_PWA_URL = 'https://akinoritsai.github.io/AIRA_PWA/';
+
 const SHELL_NAV_VIEWS = new Set(['home', 'module-manager', 'settings']);
 
 function bellSvg(size = 18) {
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+}
+
+function qrSvg(size = 18) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14h1v3"/><path d="M14 20h3v1"/><path d="M20 20h1v1"/></svg>`;
 }
 
 function renderModIcon(mod, size = 18) {
@@ -300,19 +307,33 @@ function injectShellStyles() {
         }
         .dash-hero-top {
             max-width: 960px; margin: 0 auto;
-            display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 0.65rem;
         }
-        .dash-brand-row { display: flex; align-items: center; gap: 0.65rem; }
+        .dash-brand-row { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
         .dash-brand-img {
             width: 2.15rem; height: 2.15rem; border-radius: 0.55rem; object-fit: cover;
-            border: 1px solid rgba(255, 255, 255, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.22); flex-shrink: 0;
         }
         .dash-title { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.03em; }
         .dash-date { font-size: 0.8rem; color: #94a3b8; margin-top: 0.1rem; }
+        .dash-hero-actions { display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0; }
         .dash-storage-pill {
             font-size: 0.76rem; color: #cbd5e1; background: rgba(255, 255, 255, 0.1);
             border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
-            padding: 0.28rem 0.7rem; white-space: nowrap;
+            padding: 0.28rem 0.65rem; white-space: nowrap;
+        }
+        .dash-qr-btn {
+            display: inline-flex; align-items: center; gap: 0.32rem;
+            font-size: 0.8rem; font-weight: 700; color: #ffffff;
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.26);
+            border-radius: 999px; padding: 0.34rem 0.75rem;
+            cursor: pointer; font-family: inherit; white-space: nowrap;
+            transition: background 0.14s, border-color 0.14s;
+        }
+        .dash-qr-btn:hover { background: rgba(255, 255, 255, 0.24); }
+        @media (max-width: 440px) {
+            .dash-storage-pill { display: none; }
         }
         @media (min-width: 768px) {
             .dash-hero {
@@ -323,6 +344,8 @@ function injectShellStyles() {
             .dash-brand-img { display: none; }
             .dash-date { color: #64748b; }
             .dash-storage-pill { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
+            .dash-qr-btn { color: var(--aira-primary); background: #eff6ff; border-color: #bfdbfe; }
+            .dash-qr-btn:hover { background: #dbeafe; }
         }
 
         .dash-body {
@@ -405,6 +428,77 @@ function injectShellStyles() {
             width: 2.25rem; height: 2.25rem; border-radius: 0.6rem;
             background: #f1f5f9; color: #2563eb; display: grid; place-items: center; flex-shrink: 0;
         }
+
+        /* 網址與 QR Code 分享彈窗 */
+        .aira-qr-backdrop {
+            position: fixed; inset: 0; z-index: 90;
+            background: rgba(11, 18, 33, 0.62);
+            backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center;
+            padding: 1rem;
+        }
+        .aira-qr-backdrop.open { display: flex; }
+        .aira-qr-dialog {
+            width: 100%; max-width: 380px;
+            background: #ffffff; color: #0f172a;
+            border-radius: 1.1rem; padding: 1.15rem 1.15rem 1.2rem;
+            box-shadow: 0 20px 45px rgba(15, 23, 42, 0.28);
+            display: flex; flex-direction: column; gap: 0.85rem;
+        }
+        .aira-qr-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+        }
+        .aira-qr-title {
+            display: flex; align-items: center; gap: 0.45rem;
+            font-size: 1.04rem; font-weight: 800; color: #0f172a;
+        }
+        .aira-qr-close {
+            width: 2rem; height: 2rem; border: none; border-radius: 999px;
+            background: #f1f5f9; color: #475569; font-size: 1.2rem; line-height: 1;
+            cursor: pointer; display: grid; place-items: center;
+        }
+        .aira-qr-tabs {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem;
+            background: #f1f5f9; padding: 0.25rem; border-radius: 0.65rem;
+        }
+        .aira-qr-tab {
+            border: none; background: transparent; color: #475569;
+            padding: 0.42rem 0.5rem; border-radius: 0.5rem;
+            font-size: 0.84rem; font-weight: 700; cursor: pointer; font-family: inherit;
+        }
+        .aira-qr-tab.active {
+            background: #ffffff; color: var(--aira-primary);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+        }
+        .aira-qr-box {
+            display: flex; align-items: center; justify-content: center;
+            min-height: 224px; padding: 0.65rem;
+            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.85rem;
+        }
+        .aira-qr-box canvas, .aira-qr-box img {
+            display: block; max-width: 212px; height: auto; border-radius: 0.35rem;
+        }
+        .aira-qr-loading { font-size: 0.84rem; color: #64748b; text-align: center; padding: 0 0.5rem; }
+        .aira-qr-url {
+            width: 100%; box-sizing: border-box;
+            background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 0.6rem;
+            padding: 0.6rem 0.72rem; font-size: 0.82rem; color: #0f172a;
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            word-break: break-all; line-height: 1.4; user-select: all;
+        }
+        .aira-qr-actions { display: flex; gap: 0.55rem; }
+        .aira-qr-act {
+            flex: 1; border: none; border-radius: 0.65rem; padding: 0.65rem 0.85rem;
+            font-size: 0.9rem; font-weight: 700; cursor: pointer; font-family: inherit;
+        }
+        .aira-qr-act.primary { background: var(--aira-primary); color: #ffffff; }
+        .aira-qr-act.copied { background: #16a34a; color: #ffffff; }
+        .aira-qr-act.secondary { background: #0f172a; color: #ffffff; }
+        .aira-qr-hint {
+            font-size: 0.78rem; color: #64748b; line-height: 1.45;
+            background: #f8fafc; border-radius: 0.55rem; padding: 0.55rem 0.7rem;
+        }
+        .aira-qr-hint.warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
     `;
     document.head.appendChild(style);
 }
@@ -418,8 +512,183 @@ const btnCloseDrawer = document.getElementById('btnCloseDrawer');
 
 let sidebarEl = null;
 let mobileNavEl = null;
+let shareModalEl = null;
 let currentModuleId = 'home';
 let currentCleanup = null;
+
+// ===== 網址顯示、一鍵複製與 QR Code 彈窗 =====
+function getShareUrls() {
+    const host = location.hostname;
+    const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '';
+    const baseUrl = isLocal ? PUBLIC_PWA_URL : `${location.origin}${location.pathname}`;
+    const hash = location.hash && location.hash !== '#home' ? location.hash : '';
+    const currentUrl = hash ? `${baseUrl}${hash}` : baseUrl;
+    return { isLocal, baseUrl, currentUrl, hasSubHash: Boolean(hash) };
+}
+
+async function copyTextToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+}
+
+let qrLibPromise = null;
+function loadQrLib() {
+    if (!qrLibPromise) {
+        qrLibPromise = import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm')
+            .then((mod) => mod.default || mod)
+            .catch(() => null);
+    }
+    return qrLibPromise;
+}
+
+async function renderQrInto(boxEl, url) {
+    boxEl.innerHTML = '<div class="aira-qr-loading">產生 QR Code 中...</div>';
+    const QRCode = await loadQrLib();
+    if (QRCode && typeof QRCode.toCanvas === 'function') {
+        try {
+            const canvas = document.createElement('canvas');
+            await QRCode.toCanvas(canvas, url, {
+                width: 212,
+                margin: 2,
+                color: { dark: '#0f172a', light: '#ffffff' }
+            });
+            boxEl.innerHTML = '';
+            boxEl.appendChild(canvas);
+            return;
+        } catch { /* fallback to image API */ }
+    }
+
+    const img = document.createElement('img');
+    img.alt = 'AIRA_PWA QR Code';
+    img.width = 212;
+    img.height = 212;
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(url)}`;
+    img.onerror = () => {
+        boxEl.innerHTML = '<div class="aira-qr-loading">目前處於離線狀態，無法產生圖片，請先直接複製下方網址。</div>';
+    };
+    boxEl.innerHTML = '';
+    boxEl.appendChild(img);
+}
+
+function ensureShareModal() {
+    if (shareModalEl) return shareModalEl;
+
+    shareModalEl = document.createElement('div');
+    shareModalEl.id = 'airaShareModal';
+    shareModalEl.className = 'aira-qr-backdrop';
+    shareModalEl.innerHTML = `
+        <div class="aira-qr-dialog" role="dialog" aria-modal="true" aria-label="網址與 QR Code">
+            <div class="aira-qr-head">
+                <div class="aira-qr-title">${qrSvg(19)}<span>網址與 QR Code</span></div>
+                <button type="button" class="aira-qr-close" id="airaQrCloseBtn" aria-label="關閉">×</button>
+            </div>
+            <div class="aira-qr-tabs" id="airaQrTabs">
+                <button type="button" class="aira-qr-tab active" data-qr-mode="home">App 首頁網址</button>
+                <button type="button" class="aira-qr-tab" data-qr-mode="current">目前頁面連結</button>
+            </div>
+            <div class="aira-qr-box" id="airaQrBox"></div>
+            <div class="aira-qr-url" id="airaQrUrl" title="點選可全選網址"></div>
+            <div class="aira-qr-actions">
+                <button type="button" class="aira-qr-act primary" id="airaQrCopyBtn">一鍵複製網址</button>
+                ${typeof navigator.share === 'function' ? '<button type="button" class="aira-qr-act secondary" id="airaQrNativeShare">系統分享</button>' : ''}
+            </div>
+            <div class="aira-qr-hint" id="airaQrHint"></div>
+        </div>
+    `;
+    document.body.appendChild(shareModalEl);
+
+    const close = () => shareModalEl.classList.remove('open');
+    shareModalEl.querySelector('#airaQrCloseBtn').addEventListener('click', close);
+    shareModalEl.addEventListener('click', (e) => {
+        if (e.target === shareModalEl) close();
+    });
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && shareModalEl.classList.contains('open')) close();
+    });
+
+    return shareModalEl;
+}
+
+function openShareModal() {
+    const modal = ensureShareModal();
+    const { isLocal, baseUrl, currentUrl, hasSubHash } = getShareUrls();
+    const st = getSettings();
+
+    const tabsEl = modal.querySelector('#airaQrTabs');
+    const boxEl = modal.querySelector('#airaQrBox');
+    const urlEl = modal.querySelector('#airaQrUrl');
+    const copyBtn = modal.querySelector('#airaQrCopyBtn');
+    const nativeBtn = modal.querySelector('#airaQrNativeShare');
+    const hintEl = modal.querySelector('#airaQrHint');
+
+    let activeUrl = hasSubHash ? currentUrl : baseUrl;
+    let activeMode = hasSubHash ? 'current' : 'home';
+
+    tabsEl.style.display = hasSubHash ? 'grid' : 'none';
+
+    if (isLocal) {
+        hintEl.className = 'aira-qr-hint warn';
+        hintEl.textContent = '目前為本機開發預覽，已自動切換為正式雲端網址，方便手機直接掃碼開啟。';
+    } else {
+        hintEl.className = 'aira-qr-hint';
+        hintEl.textContent = '手機掃碼開啟後，點 Safari「分享 → 加入主畫面」即可安裝到桌面並接收鎖屏推播。';
+    }
+
+    const applyMode = (mode) => {
+        activeMode = mode;
+        activeUrl = mode === 'current' ? currentUrl : baseUrl;
+        urlEl.textContent = activeUrl;
+        tabsEl.querySelectorAll('.aira-qr-tab').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.qrMode === activeMode);
+        });
+        copyBtn.classList.remove('copied');
+        copyBtn.textContent = '一鍵複製網址';
+        renderQrInto(boxEl, activeUrl);
+    };
+
+    tabsEl.querySelectorAll('.aira-qr-tab').forEach((btn) => {
+        btn.onclick = () => applyMode(btn.dataset.qrMode);
+    });
+
+    copyBtn.onclick = async () => {
+        try {
+            await copyTextToClipboard(activeUrl);
+            copyBtn.classList.add('copied');
+            copyBtn.textContent = '已複製網址 ✓';
+            setTimeout(() => {
+                copyBtn.classList.remove('copied');
+                copyBtn.textContent = '一鍵複製網址';
+            }, 2000);
+        } catch {
+            alert('複製失敗，請長按上方網址手動複製。');
+        }
+    };
+
+    if (nativeBtn) {
+        nativeBtn.onclick = () => {
+            navigator.share({
+                title: st.appName || 'AIRA_PWA',
+                text: `開啟 ${st.appName || 'AIRA_PWA'}`,
+                url: activeUrl
+            }).catch(() => { });
+        };
+    }
+
+    modal.classList.add('open');
+    applyMode(activeMode);
+}
 
 function ensureShellDOM() {
     if (sidebarEl) return;
@@ -484,6 +753,10 @@ function renderShellChrome() {
                     <span>${esc(getModuleName(m.id, m.name))}</span>
                 </button>
             `).join('')}
+            <button type="button" class="aira-sb-item" id="airaSbShareQr">
+                ${qrSvg(18)}
+                <span>網址與 QR Code</span>
+            </button>
         </div>
     `;
 
@@ -494,6 +767,9 @@ function renderShellChrome() {
             else navigateToModule(target);
         });
     });
+
+    const sbQrBtn = sidebarEl.querySelector('#airaSbShareQr');
+    if (sbQrBtn) sbQrBtn.addEventListener('click', openShareModal);
 
     const mobileItems = [
         { id: 'home', iconKey: 'home', label: t('nav.home', '總覽') },
@@ -581,6 +857,21 @@ function renderModuleList() {
         });
         moduleList.appendChild(card);
     });
+
+    const qrCard = document.createElement('div');
+    qrCard.className = 'mod-card';
+    qrCard.innerHTML = `
+        <div class="mod-ico">${qrSvg(18)}</div>
+        <div>
+            <div class="mod-name">網址與 QR Code</div>
+            <div class="mod-desc">查看連結、一鍵複製或給手機掃碼開啟</div>
+        </div>
+    `;
+    qrCard.addEventListener('click', () => {
+        closeDrawer();
+        openShareModal();
+    });
+    moduleList.appendChild(qrCard);
 }
 
 async function renderHome() {
@@ -633,7 +924,13 @@ async function renderHome() {
                             <div class="dash-date">${esc(formatToday())}</div>
                         </div>
                     </div>
-                    ${stats.storageText ? `<span class="dash-storage-pill">${esc(t('dash.localStorage', '本機空間'))} ${esc(stats.storageText)}</span>` : ''}
+                    <div class="dash-hero-actions">
+                        ${stats.storageText ? `<span class="dash-storage-pill">${esc(t('dash.localStorage', '本機空間'))} ${esc(stats.storageText)}</span>` : ''}
+                        <button type="button" class="dash-qr-btn" id="dashShareQrBtn">
+                            ${qrSvg(15)}
+                            <span>QR 分享</span>
+                        </button>
+                    </div>
                 </div>
             </header>
 
@@ -673,6 +970,8 @@ async function renderHome() {
     appRoot.querySelectorAll('[data-open-mod]').forEach((el) => {
         el.addEventListener('click', () => navigateToModule(el.dataset.openMod));
     });
+    const shareQrBtn = appRoot.querySelector('#dashShareQrBtn');
+    if (shareQrBtn) shareQrBtn.addEventListener('click', openShareModal);
     const manageBtn = appRoot.querySelector('#dashManageMods');
     if (manageBtn) manageBtn.addEventListener('click', () => navigateToModule('module-manager'));
     const emptyBtn = appRoot.querySelector('#dashEmptyBtn');
