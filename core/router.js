@@ -15,15 +15,32 @@ import { enhanceTravelLogUI } from '../modules/travel-log/commercial.js';
 import { mount as mountInvoiceLog } from '../modules/invoice-log/index.js';
 import { mount as mountModuleManager } from '../modules/module-manager/index.js';
 import { mount as mountSettings } from '../modules/settings/index.js';
+import { mount as mountAccountPush } from '../modules/account-push/index.js';
 
 const STATIC_MOUNTS = {
     'travel-log': mountTravelLog,
     'invoice-log': mountInvoiceLog,
     'module-manager': mountModuleManager,
-    'settings': mountSettings
+    'settings': mountSettings,
+    'account-push': mountAccountPush
+};
+
+const ACCOUNT_PUSH_MOD = {
+    id: 'account-push',
+    name: '推播中心',
+    desc: '帳號管理、裝置綁定與雲端鎖屏推播',
+    category: 'system'
 };
 
 const SHELL_NAV_VIEWS = new Set(['home', 'module-manager', 'settings']);
+
+function bellSvg(size = 18) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+}
+
+function renderModIcon(mod, size = 18) {
+    return mod.id === ACCOUNT_PUSH_MOD.id ? bellSvg(size) : iconSvg(mod.iconKey, size);
+}
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -423,11 +440,16 @@ function ensureShellDOM() {
     document.body.appendChild(mobileNavEl);
 }
 
+function getSystemModsWithPush() {
+    const base = MODULES.filter((m) => m.category === 'system');
+    return base.some((m) => m.id === ACCOUNT_PUSH_MOD.id) ? base : [ACCOUNT_PUSH_MOD, ...base];
+}
+
 function renderShellChrome() {
     ensureShellDOM();
     const st = getSettings();
     const featureMods = getEnabledFeatureModules();
-    const systemMods = MODULES.filter((m) => m.category === 'system');
+    const systemMods = getSystemModsWithPush();
 
     sidebarEl.innerHTML = `
         <div class="aira-sb-brand">
@@ -446,7 +468,7 @@ function renderShellChrome() {
             </button>
             ${featureMods.map((m) => `
                 <button type="button" class="aira-sb-item${currentModuleId === m.id ? ' active' : ''}" data-nav="${esc(m.id)}">
-                    ${iconSvg(m.iconKey, 18)}
+                    ${renderModIcon(m, 18)}
                     <span>${esc(getModuleName(m.id, m.name))}</span>
                 </button>
             `).join('')}
@@ -458,7 +480,7 @@ function renderShellChrome() {
             <div class="aira-sb-label">${esc(t('nav.system', '系統'))}</div>
             ${systemMods.map((m) => `
                 <button type="button" class="aira-sb-item${currentModuleId === m.id ? ' active' : ''}" data-nav="${esc(m.id)}">
-                    ${iconSvg(m.iconKey, 18)}
+                    ${renderModIcon(m, 18)}
                     <span>${esc(getModuleName(m.id, m.name))}</span>
                 </button>
             `).join('')}
@@ -534,7 +556,7 @@ function renderModuleList() {
             name: getModuleName(m.id, m.name),
             desc: t(`moduleDesc.${m.id}`, m.desc || '')
         })),
-        ...MODULES.filter((m) => m.category === 'system').map((m) => ({
+        ...getSystemModsWithPush().map((m) => ({
             id: m.id,
             iconKey: m.iconKey,
             name: getModuleName(m.id, m.name),
@@ -546,7 +568,7 @@ function renderModuleList() {
         const card = document.createElement('div');
         card.className = `mod-card${it.id === currentModuleId ? ' active' : ''}`;
         card.innerHTML = `
-            <div class="mod-ico">${iconSvg(it.iconKey, 18)}</div>
+            <div class="mod-ico">${renderModIcon(it, 18)}</div>
             <div>
                 <div class="mod-name">${esc(it.name)}</div>
                 <div class="mod-desc">${esc(it.desc)}</div>
@@ -568,6 +590,9 @@ async function renderHome() {
 
     const st = getSettings();
     const enabledFeatures = getEnabledFeatureModules();
+    const homeCards = enabledFeatures.some((m) => m.id === ACCOUNT_PUSH_MOD.id)
+        ? enabledFeatures
+        : [...enabledFeatures, ACCOUNT_PUSH_MOD];
     const stats = await readDashboardStats();
     if (currentModuleId !== 'home') return;
 
@@ -620,11 +645,11 @@ async function renderHome() {
                     <button type="button" class="dash-sec-link" id="dashManageMods">${esc(t('dash.manageMods', '管理模組'))}</button>
                 </div>
 
-                ${enabledFeatures.length ? `
+                ${homeCards.length ? `
                     <div class="dash-mod-grid">
-                        ${enabledFeatures.map((m) => `
+                        ${homeCards.map((m) => `
                             <button type="button" class="dash-mod-card" data-open-mod="${esc(m.id)}">
-                                <div class="dash-mod-ico">${iconSvg(m.iconKey, 22)}</div>
+                                <div class="dash-mod-ico">${renderModIcon(m, 22)}</div>
                                 <div class="dash-mod-body">
                                     <div class="dash-mod-name">${esc(getModuleName(m.id, m.name))}</div>
                                     <div class="dash-mod-desc">${esc(t(`moduleDesc.${m.id}`, m.desc || ''))}</div>
@@ -655,8 +680,11 @@ async function renderHome() {
 }
 
 async function loadModule(modId) {
-    const target = MODULES.find((m) => m.id === modId);
-    if (!target || !isModuleEnabled(target)) {
+    let target = MODULES.find((m) => m.id === modId);
+    if (!target && modId === ACCOUNT_PUSH_MOD.id) {
+        target = ACCOUNT_PUSH_MOD;
+    }
+    if (!target || (target.id !== ACCOUNT_PUSH_MOD.id && !isModuleEnabled(target))) {
         goHome();
         return;
     }
