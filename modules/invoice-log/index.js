@@ -49,11 +49,11 @@ function normalizeDateString(raw) {
     // YYYYMMDD (例如 20261225)
     let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
     if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    // YYYY/MM/DD 或 YYYY-MM-DD
-    m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    // YYYY/MM/DD、YYYY-MM-DD 或 YYYY年MM月DD日
+    m = s.match(/^(\d{4})\s*[\/\-年]\s*(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/);
     if (m) return `${m[1]}-${pad(Number(m[2]))}-${pad(Number(m[3]))}`;
-    // 民國年 YYY/MM/DD 或 YYY-MM-DD (例如 115/12/25)
-    m = s.match(/^(\d{2,3})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    // 民國年 YYY/MM/DD、YYY-MM-DD 或 YYY年MM月DD日 (例如 115/12/25)
+    m = s.match(/^(\d{2,3})\s*[\/\-年]\s*(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/);
     if (m) return `${Number(m[1]) + 1911}-${pad(Number(m[2]))}-${pad(Number(m[3]))}`;
     // 民國年 7 碼 YYYMMDD (例如 1151225)
     m = s.match(/^(\d{3})(\d{2})(\d{2})$/);
@@ -877,29 +877,45 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
             }
 
             const existing = await getRecordsByModule(MODULE_ID);
-            const existingSet = new Set(existing.map((r) => normalizeInvoiceNo(r.invoiceNo || '')));
+            const existingMap = new Map(existing.map((r) => [normalizeInvoiceNo(r.invoiceNo || ''), r]));
             const sellerMap = getSellerMap();
 
             let added = 0;
+            let updated = 0;
             let skippedDup = 0;
             let latestDate = '';
             const baseTs = Date.now();
 
             for (let i = 0; i < rows.length; i++) {
                 const row = rows[i];
-                if (existingSet.has(row.invoiceNo)) {
-                    skippedDup++;
-                    continue;
-                }
-                existingSet.add(row.invoiceNo);
-
                 const dateVal = row.date || toDateStr(new Date());
                 if (dateVal > latestDate) latestDate = dateVal;
 
                 const storeVal = row.store || (row.sellerId ? (sellerMap[row.sellerId] || `統編：${row.sellerId}`) : '');
                 if (row.sellerId && row.store) saveSellerName(row.sellerId, row.store);
 
-                await saveRecord(MODULE_ID, {
+                const oldRec = existingMap.get(row.invoiceNo);
+                if (oldRec) {
+                    const needFixStore = (!oldRec.store || oldRec.store.startsWith('統編：')) && storeVal;
+                    const needFixDate = row.date && oldRec.date !== row.date;
+                    const needFixAmt = !oldRec.amount && row.amount;
+                    if (needFixStore || needFixDate || needFixAmt) {
+                        await saveRecord(MODULE_ID, {
+                            ...oldRec,
+                            date: row.date || oldRec.date,
+                            store: needFixStore ? storeVal : oldRec.store,
+                            amount: needFixAmt ? row.amount : oldRec.amount,
+                            sellerId: oldRec.sellerId || row.sellerId,
+                            updatedAt: new Date().toISOString()
+                        });
+                        updated++;
+                    } else {
+                        skippedDup++;
+                    }
+                    continue;
+                }
+
+                const newRec = {
                     id: `inv_${baseTs}_${i}`,
                     invoiceNo: row.invoiceNo,
                     invType: '電子發票',
@@ -911,7 +927,9 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
                     photo: '',
                     timestamp: `${dateVal}T00:00`,
                     updatedAt: new Date().toISOString()
-                });
+                };
+                existingMap.set(row.invoiceNo, newRec);
+                await saveRecord(MODULE_ID, newRec);
                 added++;
             }
 
@@ -923,6 +941,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
             const summary = [
                 `匯入完成！`,
                 `・成功新增：${added} 筆`,
+                `・自動校正：${updated} 筆`,
                 `・略過重複：${skippedDup} 筆`
             ];
             if (skippedVoid > 0) summary.push(`・略過作廢：${skippedVoid} 筆`);
