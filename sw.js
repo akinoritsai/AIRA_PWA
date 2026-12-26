@@ -1,4 +1,4 @@
-const CACHE_NAME = 'AIRA-pwa-v7';
+const CACHE_NAME = 'AIRA-pwa-v10';
 const APP_SHELL = [
     './',
     './index.html',
@@ -17,6 +17,7 @@ const APP_SHELL = [
     './modules/invoice-log/index.js',
     './modules/module-manager/index.js',
     './modules/settings/index.js',
+    './modules/invoice-log/cloud-sync.js',
     './data/tra-fares.json'
 ];
 

@@ -91,6 +91,7 @@
     <Content Include="Global.asax" />
     <Content Include="icons\AIRA_PWA.jpeg" />
     <Content Include="index.html" />
+    <Content Include="modules\invoice-log\cloud-sync.js" />
     <Content Include="modules\invoice-log\index.js" />
     <Content Include="modules\module-manager\index.js" />
     <Content Include="modules\settings\index.js" />
