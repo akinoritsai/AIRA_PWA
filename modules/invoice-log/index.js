@@ -1,4 +1,4 @@
-// modules/invoice-log/index.js - 商業級發票管理模組（含財政部 CSV 快捷匯入）
+// modules/invoice-log/index.js - 商業級發票管理模組（含財政部 CSV 快捷匯入與 Gmail 雲端同步）
 import { mountCloudSync } from './cloud-sync.js';
 import { openCamera } from '../../core/camera.js';
 import { getModuleName } from '../../core/settings.js';
@@ -1130,12 +1130,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     window.addEventListener('app:settings-changed', onSettingsChanged);
 
     await refresh();
-    await refresh();
     mountCloudSync(container, { onSynced: refresh });
-
-    return () => {
-        window.removeEventListener('app:settings-changed', onSettingsChanged);
-    };
 
     return () => {
         window.removeEventListener('app:settings-changed', onSettingsChanged);
