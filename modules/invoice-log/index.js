@@ -919,7 +919,6 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
             if (latestDate) jumpToDatePeriod(latestDate);
             setFilterTab('all');
             await refresh();
-            mountCloudSync(container, { onSynced: refresh });
 
             const summary = [
                 `匯入完成！`,
@@ -1131,6 +1130,12 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     window.addEventListener('app:settings-changed', onSettingsChanged);
 
     await refresh();
+    await refresh();
+    mountCloudSync(container, { onSynced: refresh });
+
+    return () => {
+        window.removeEventListener('app:settings-changed', onSettingsChanged);
+    };
 
     return () => {
         window.removeEventListener('app:settings-changed', onSettingsChanged);

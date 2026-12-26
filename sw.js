@@ -1,4 +1,4 @@
-const CACHE_NAME = 'AIRA-pwa-v10';
+const CACHE_NAME = 'AIRA-pwa-v12';
 const APP_SHELL = [
     './',
     './index.html',
