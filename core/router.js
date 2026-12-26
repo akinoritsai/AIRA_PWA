@@ -761,6 +761,20 @@ function syncFromHash() {
     }
 }
 
+// ===== 清除主畫面 App 圖示未讀紅點（開啟或切回前景時自動歸零）=====
+function clearUnreadBadge() {
+    if ('clearAppBadge' in navigator) {
+        navigator.clearAppBadge().catch(() => { });
+    }
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+            .then((reg) => {
+                if (reg.active) reg.active.postMessage({ type: 'AIRA_CLEAR_BADGE' });
+            })
+            .catch(() => { });
+    }
+}
+
 btnCloseDrawer.addEventListener('click', closeDrawer);
 drawer.addEventListener('click', (e) => {
     if (e.target === drawer) closeDrawer();
@@ -775,8 +789,19 @@ window.addEventListener('app:settings-changed', () => {
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => { });
+        if (document.visibilityState === 'visible') clearUnreadBadge();
+    });
+    navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'AIRA_PUSH_RECEIVED' && document.visibilityState === 'visible') {
+            clearUnreadBadge();
+        }
     });
 }
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') clearUnreadBadge();
+});
+window.addEventListener('focus', clearUnreadBadge);
 
 injectShellStyles();
 applySettings();
