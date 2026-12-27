@@ -221,7 +221,7 @@ function injectTravelStyles() {
     const style = document.createElement('style');
     style.id = 'tlBoutiqueStyles';
     style.textContent = `
-        .tl-root {
+:root {
             --tl-paper: #f7f6f2;
             --tl-card: #ffffff;
             --tl-ink: #1c1917;
@@ -237,6 +237,8 @@ function injectTravelStyles() {
             --tl-danger: #b91c1c;
             --tl-danger-soft: #fef2f2;
             --tl-serif: "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif;
+        }
+        .tl-root {
             width: 100%;
             max-width: 100%;
             min-height: 100dvh;
@@ -247,7 +249,10 @@ function injectTravelStyles() {
             flex-direction: column;
             box-sizing: border-box;
         }
-        .tl-root *, .tl-root *::before, .tl-root *::after {
+        .tl-root *, .tl-root *::before, .tl-root *::after,
+        .tl-overlay *, .tl-overlay *::before, .tl-overlay *::after,
+        .tl-modal-mask *, .tl-modal-mask *::before, .tl-modal-mask *::after,
+        .tl-lightbox *, .tl-lightbox *::before, .tl-lightbox *::after {
             box-sizing: border-box;
         }
 
@@ -860,15 +865,25 @@ function injectTravelStyles() {
         }
         .tl-fab:hover { background: var(--tl-accent-hover); transform: translateY(-1px); }
 
-        /* 記事表單覆蓋層（嚴格零橫向溢出） */
+/* 記事與行程表單覆蓋層（嚴格零橫向溢出） */
         .tl-overlay {
             position: fixed;
             inset: 0;
             z-index: 1200;
             background: var(--tl-paper);
+            color: var(--tl-ink);
             display: flex;
             flex-direction: column;
             overflow: hidden;
+        }
+        .tl-overlay-panel {
+            width: 100%;
+            height: 100%;
+            background: var(--tl-paper);
+            color: var(--tl-ink);
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
         }
         @media (min-width: 768px) {
             .tl-overlay {
@@ -881,6 +896,7 @@ function injectTravelStyles() {
             .tl-overlay-panel {
                 width: 100%;
                 max-width: 640px;
+                height: auto;
                 max-height: 90vh;
                 border-radius: 1.1rem;
                 overflow: hidden;
@@ -982,11 +998,13 @@ function injectTravelStyles() {
         .tl-input[type="time"] {
             -webkit-appearance: none;
             appearance: none;
-            display: block;
+            display: flex;
+            align-items: center;
             width: 100%;
             max-width: 100%;
             min-width: 0;
             min-height: 2.75rem;
+            text-align: left;
         }
         .tl-textarea {
             min-height: 6rem;
