@@ -1,4 +1,4 @@
-// core/router.js - 商業級響應式外殼 + 通知訊息收件匣 + 設定頁推播入口 + QR 分享
+// core/router.js - 商業級響應式外殼（電腦白底側邊欄 / 手機底欄）+ 通知收件匣 + 設定頁推播入口 + QR 分享
 import { MODULES } from './config.js';
 import {
     applySettings,
@@ -176,18 +176,15 @@ function injectShellStyles() {
             flex-direction: column;
         }
 
-        .aira-sidebar {
+        /* 手機端預設隱藏側邊欄，切勿移入 media 區塊外覆蓋 */
+        .aira-sidebar { display: none; }
+        .aira-workspace {
+            flex: 1;
+            min-width: 0;
+            min-height: 100dvh;
             display: flex;
             flex-direction: column;
-            position: fixed;
-            top: 0; left: 0; bottom: 0;
-            width: var(--aira-sidebar-w);
-            background: #ffffff;
-            color: #334155;
-            border-right: 1px solid var(--aira-border);
-            z-index: 45;
-            padding: 1.15rem 0.85rem;
-            gap: 1.25rem;
+            background: var(--aira-surface);
         }
         #appRoot { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
@@ -239,7 +236,7 @@ function injectShellStyles() {
         }
         .aira-mnav-btn.active { color: var(--aira-primary); }
 
-        /* 電腦／平板寬螢幕：固定左側商業側邊欄 */
+        /* 電腦／平板寬螢幕：固定左側明亮商務白側邊欄 */
         @media (min-width: 768px) {
             html, body { background: var(--aira-surface); }
             .app-shell { flex-direction: row; }
