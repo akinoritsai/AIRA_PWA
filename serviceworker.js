@@ -1,4 +1,5 @@
-const CACHE_NAME = 'AIRA-pwa-v21';
+// serviceworker.js - AIRA_PWA 離線快取 + FCM 推播通知收件匣
+const CACHE_NAME = 'AIRA-pwa-v22';
 const APP_SHELL = [
     './',
     './index.html',
@@ -11,16 +12,19 @@ const APP_SHELL = [
     './core/auth.js',
     './core/storage.js',
     './core/camera.js',
+    './core/media.js',
     './core/router.js',
     './modules/travel-log/index.js',
-    './modules/travel-log/commercial.js',
+    './modules/travel-log/timeline.js',
+    './modules/travel-log/trips.js',
+    './modules/travel-log/recap.js',
+    './modules/travel-log/templates.js',
     './modules/invoice-log/index.js',
+    './modules/invoice-log/cloud-sync.js',
     './modules/module-manager/index.js',
     './modules/settings/index.js',
-    './modules/invoice-log/cloud-sync.js',
     './modules/account-push/index.js',
-    './modules/notifications/index.js',
-    './data/tra-fares.json'
+    './modules/notifications/index.js'
 ];
 
 // ===== 通知收件匣與未讀紅點資料庫（AIRA_PUSH_META_DB v2）=====

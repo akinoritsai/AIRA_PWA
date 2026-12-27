@@ -97,9 +97,8 @@
     <Content Include="modules\module-manager\index.js" />
     <Content Include="modules\notifications\index.js" />
     <Content Include="modules\settings\index.js" />
-    <Content Include="modules\travel-log\commercial.js" />
     <Content Include="modules\travel-log\index.js" />
-    <Content Include="sw.js" />
+    <Content Include="serviceworker.js" />
     <Content Include="Web.config" />
   </ItemGroup>
   <ItemGroup>

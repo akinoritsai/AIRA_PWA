@@ -11,7 +11,6 @@ import {
 import { t } from './i18n.js';
 import { iconSvg } from './icons.js';
 import { mount as mountTravelLog } from '../modules/travel-log/index.js';
-import { enhanceTravelLogUI } from '../modules/travel-log/commercial.js';
 import { mount as mountInvoiceLog } from '../modules/invoice-log/index.js';
 import { mount as mountModuleManager } from '../modules/module-manager/index.js';
 import { mount as mountSettings } from '../modules/settings/index.js';
@@ -1250,13 +1249,8 @@ async function loadModule(modId) {
             enhanceSettingsPushEntry(appRoot);
         }
 
-        const extraCleanup = target.id === 'travel-log'
-            ? enhanceTravelLogUI(appRoot, { goHome })
-            : null;
-
         currentCleanup = () => {
             if (typeof maybeCleanup === 'function') maybeCleanup();
-            if (typeof extraCleanup === 'function') extraCleanup();
         };
     } catch (err) {
         console.error('Module load error:', err);
@@ -1318,7 +1312,7 @@ window.addEventListener('aira:notifications-changed', refreshUnreadIndicators);
 
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => { });
+        navigator.serviceWorker.register('./serviceworker.js').catch(() => { });
         refreshUnreadIndicators();
     });
     navigator.serviceWorker.addEventListener('message', (e) => {
