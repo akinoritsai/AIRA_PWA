@@ -4,7 +4,7 @@ import { setLanguage, t } from './i18n.js';
 
 export const SETTINGS_STORAGE_KEY = 'aira_pwa_settings_v1';
 const LEGACY_STORAGE_KEYS = ['AIRA_PWA_settings_v1', 'yhc_pwa_settings_v1'];
-const DEFAULT_ICON = './icons/AIRA_PWA.jpeg';
+const DEFAULT_ICON = './icons/AIRA_PWA.jpeg?v=2';
 
 export const DEFAULT_SETTINGS = {
     appName: 'AIRA_PWA',

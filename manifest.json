@@ -5,5 +5,13 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#0B1221",
-  "theme_color": "#0B1221"
+  "theme_color": "#0B1221",
+  "icons": [
+    {
+      "src": "./icons/AIRA_PWA.jpeg?v=2",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
 }

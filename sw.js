@@ -1,4 +1,4 @@
-const CACHE_NAME = 'AIRA-pwa-v15';
+const CACHE_NAME = 'AIRA-pwa-v17';
 const APP_SHELL = [
     './',
     './index.html',
@@ -168,8 +168,8 @@ self.addEventListener('push', (e) => {
             const tasks = [
                 self.registration.showNotification(title, {
                     body,
-                    icon: './icons/AIRA_PWA.jpeg',
-                    badge: './icons/AIRA_PWA.jpeg',
+                    icon: './icons/AIRA_PWA.jpeg?v=2',
+                    badge: './icons/AIRA_PWA.jpeg?v=2',
                     data: { url: targetUrl }
                 })
             ];
