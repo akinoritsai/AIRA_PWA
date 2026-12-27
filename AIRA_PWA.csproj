@@ -95,6 +95,7 @@
     <Content Include="modules\invoice-log\cloud-sync.js" />
     <Content Include="modules\invoice-log\index.js" />
     <Content Include="modules\module-manager\index.js" />
+    <Content Include="modules\notifications\index.js" />
     <Content Include="modules\settings\index.js" />
     <Content Include="modules\travel-log\commercial.js" />
     <Content Include="modules\travel-log\index.js" />

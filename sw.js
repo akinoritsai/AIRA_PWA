@@ -1,9 +1,9 @@
-const CACHE_NAME = 'AIRA-pwa-v18';
+const CACHE_NAME = 'AIRA-pwa-v19';
 const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './icons/AIRA_PWA.jpeg',
+    './icons/AIRA_PWA.jpeg?v=2',
     './core/config.js',
     './core/icons.js',
     './core/i18n.js',
@@ -19,21 +19,27 @@ const APP_SHELL = [
     './modules/settings/index.js',
     './modules/invoice-log/cloud-sync.js',
     './modules/account-push/index.js',
+    './modules/notifications/index.js',
     './data/tra-fares.json'
 ];
 
-// ===== 獨立未讀計數儲存（不與 AIRA_PWA_DB 衝突）=====
-const BADGE_DB_NAME = 'AIRA_PUSH_META_DB';
-const BADGE_STORE = 'kv';
-const BADGE_KEY = 'unreadCount';
+// ===== 通知收件匣與未讀紅點資料庫（AIRA_PUSH_META_DB v2）=====
+const META_DB_NAME = 'AIRA_PUSH_META_DB';
+const META_DB_VERSION = 2;
+const KV_STORE = 'kv';
+const NOTIF_STORE = 'notifications';
+const MAX_STORED_NOTIFS = 200;
 
-function openBadgeDb() {
+function openMetaDb() {
     return new Promise((resolve, reject) => {
-        const req = indexedDB.open(BADGE_DB_NAME, 1);
+        const req = indexedDB.open(META_DB_NAME, META_DB_VERSION);
         req.onupgradeneeded = (e) => {
             const db = e.target.result;
-            if (!db.objectStoreNames.contains(BADGE_STORE)) {
-                db.createObjectStore(BADGE_STORE);
+            if (!db.objectStoreNames.contains(KV_STORE)) {
+                db.createObjectStore(KV_STORE);
+            }
+            if (!db.objectStoreNames.contains(NOTIF_STORE)) {
+                db.createObjectStore(NOTIF_STORE, { keyPath: 'id' });
             }
         };
         req.onsuccess = () => resolve(req.result);
@@ -41,54 +47,103 @@ function openBadgeDb() {
     });
 }
 
-async function updateUnreadCount(updater) {
-    try {
-        const db = await openBadgeDb();
-        const nextCount = await new Promise((resolve, reject) => {
-            const tx = db.transaction(BADGE_STORE, 'readwrite');
-            const store = tx.objectStore(BADGE_STORE);
-            const getReq = store.get(BADGE_KEY);
-            getReq.onsuccess = () => {
-                const current = Number(getReq.result) || 0;
-                const updated = Math.max(0, Number(updater(current)) || 0);
-                store.put(updated, BADGE_KEY);
-                tx.oncomplete = () => resolve(updated);
-            };
-            getReq.onerror = () => reject(getReq.error);
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error);
-        });
-        db.close();
-        return nextCount;
-    } catch {
-        return null;
-    }
-}
-
 async function applyAppBadge(count) {
     if (!self.navigator) return;
+    const num = Math.max(0, Number(count) || 0);
     try {
-        if (count > 0 && 'setAppBadge' in self.navigator) {
-            await self.navigator.setAppBadge(count);
+        if (num > 0 && 'setAppBadge' in self.navigator) {
+            await self.navigator.setAppBadge(num);
         } else if ('clearAppBadge' in self.navigator) {
             await self.navigator.clearAppBadge();
         }
     } catch { /* ignore */ }
 }
 
-async function incrementUnreadBadge(explicitBadge) {
-    const nextCount = await updateUnreadCount((cur) => {
-        if (explicitBadge !== undefined && explicitBadge !== null && explicitBadge !== '') {
-            return Number(explicitBadge);
-        }
-        return cur + 1;
-    });
-    await applyAppBadge(nextCount !== null ? nextCount : 1);
+async function saveNotificationAndCount({ title, body, url, category }) {
+    const id = `n_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const record = {
+        id,
+        title,
+        body,
+        url,
+        category: category || 'system',
+        createdAt: Date.now(),
+        read: false
+    };
+
+    try {
+        const db = await openMetaDb();
+        const unreadCount = await new Promise((resolve, reject) => {
+            const tx = db.transaction(NOTIF_STORE, 'readwrite');
+            const store = tx.objectStore(NOTIF_STORE);
+            store.put(record);
+            const allReq = store.getAll();
+            allReq.onsuccess = () => {
+                const all = (allReq.result || []).sort(
+                    (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+                );
+                if (all.length > MAX_STORED_NOTIFS) {
+                    all.slice(MAX_STORED_NOTIFS).forEach((old) => store.delete(old.id));
+                }
+                const unread = all.slice(0, MAX_STORED_NOTIFS).filter((n) => n && !n.read).length;
+                tx.oncomplete = () => resolve(unread);
+            };
+            allReq.onerror = () => reject(allReq.error);
+            tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+        return { record, unreadCount };
+    } catch {
+        return { record, unreadCount: 1 };
+    }
 }
 
-async function resetUnreadBadge() {
-    await updateUnreadCount(() => 0);
-    await applyAppBadge(0);
+async function markNotificationReadInDb(notifId) {
+    try {
+        const db = await openMetaDb();
+        const unreadCount = await new Promise((resolve, reject) => {
+            const tx = db.transaction(NOTIF_STORE, 'readwrite');
+            const store = tx.objectStore(NOTIF_STORE);
+            const allReq = store.getAll();
+            allReq.onsuccess = () => {
+                const all = allReq.result || [];
+                let unread = 0;
+                all.forEach((rec) => {
+                    if (!rec) return;
+                    if (notifId && rec.id === notifId && !rec.read) {
+                        rec.read = true;
+                        store.put(rec);
+                    }
+                    if (!rec.read) unread++;
+                });
+                tx.oncomplete = () => resolve(unread);
+            };
+            allReq.onerror = () => reject(allReq.error);
+            tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+        await applyAppBadge(unreadCount);
+        return unreadCount;
+    } catch {
+        return 0;
+    }
+}
+
+async function syncBadgeFromDb(explicitCount) {
+    if (explicitCount !== undefined && explicitCount !== null) {
+        await applyAppBadge(explicitCount);
+        return;
+    }
+    try {
+        const db = await openMetaDb();
+        const unreadCount = await new Promise((resolve, reject) => {
+            const req = db.transaction(NOTIF_STORE, 'readonly').objectStore(NOTIF_STORE).getAll();
+            req.onsuccess = () => resolve((req.result || []).filter((n) => n && !n.read).length);
+            req.onerror = () => reject(req.error);
+        });
+        db.close();
+        await applyAppBadge(unreadCount);
+    } catch { /* ignore */ }
 }
 
 self.addEventListener('install', (e) => {
@@ -117,7 +172,6 @@ self.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET') return;
     const url = e.request.url;
     if (!url.startsWith('http')) return;
-    // 避開 GAS 與 Google/Firebase API，確保資料與推播註冊永遠走即時網路
     if (url.includes('script.google') || url.includes('googleapis.com')) return;
 
     e.respondWith(
@@ -133,14 +187,17 @@ self.addEventListener('fetch', (e) => {
     );
 });
 
-// ===== 接收前端指令：開啟 App 時將未讀紅點歸零 =====
+// ===== 接收前端指令同步未讀紅點 =====
 self.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'AIRA_CLEAR_BADGE') {
-        e.waitUntil(resetUnreadBadge());
+    if (!e.data) return;
+    if (e.data.type === 'AIRA_SYNC_BADGE') {
+        e.waitUntil(syncBadgeFromDb(e.data.count));
+    } else if (e.data.type === 'AIRA_CLEAR_BADGE') {
+        e.waitUntil(applyAppBadge(0));
     }
 });
 
-// ===== 接收 FCM 雲端推播（背景／鎖屏／前景皆會觸發系統通知與紅點計數）=====
+// ===== 接收 FCM 雲端推播：寫入收件匣、跳系統通知、更新桌面未讀數 =====
 self.addEventListener('push', (e) => {
     let payload = {};
     if (e.data) {
@@ -153,61 +210,76 @@ self.addEventListener('push', (e) => {
 
     const notif = payload.notification || {};
     const data = payload.data || {};
-    const title = notif.title || data.title || 'AIRA_PWA 推播通知';
-    const body = notif.body || data.body || '您有一則新的雲端通知';
-    const targetUrl = data.url || (payload.fcmOptions && payload.fcmOptions.link) || './#account-push';
+    const title = notif.title || data.title || 'AIRA 系統通知';
+    const body = notif.body || data.body || '您有一則新的通知訊息';
+    const rawUrl = data.url || (payload.fcmOptions && payload.fcmOptions.link) || '';
+    const targetUrl = !rawUrl || rawUrl.endsWith('#account-push') ? './#notifications' : rawUrl;
     const explicitBadge = data.badge;
 
     e.waitUntil(
         (async () => {
-            const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-            const isActiveForeground = clients.some(
-                (c) => c.visibilityState === 'visible' && c.focused
-            );
-
-            const tasks = [
-                self.registration.showNotification(title, {
-                    body,
-                    icon: './icons/AIRA_PWA.jpeg?v=2',
-                    badge: './icons/AIRA_PWA.jpeg?v=2',
-                    data: { url: targetUrl }
-                })
-            ];
-
-            // 若 App 在背景或手機鎖屏，未讀紅點 +1；已在前景操作中則不累積紅點
-            if (!isActiveForeground) {
-                tasks.push(incrementUnreadBadge(explicitBadge));
-            }
-
-            clients.forEach((client) => {
-                client.postMessage({ type: 'AIRA_PUSH_RECEIVED', title, body, url: targetUrl });
+            const { record, unreadCount } = await saveNotificationAndCount({
+                title,
+                body,
+                url: targetUrl,
+                category: data.category || 'system'
             });
 
-            await Promise.all(tasks);
+            const badgeVal =
+                explicitBadge !== undefined && explicitBadge !== null && explicitBadge !== ''
+                    ? Number(explicitBadge)
+                    : unreadCount;
+
+            const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+            await Promise.all([
+                self.registration.showNotification(title, {
+                    body,
+                    tag: record.id,
+                    icon: './icons/AIRA_PWA.jpeg?v=2',
+                    badge: './icons/AIRA_PWA.jpeg?v=2',
+                    data: { url: targetUrl, notifId: record.id }
+                }),
+                applyAppBadge(badgeVal)
+            ]);
+
+            clients.forEach((client) => {
+                client.postMessage({
+                    type: 'AIRA_PUSH_RECEIVED',
+                    id: record.id,
+                    title,
+                    body,
+                    url: targetUrl,
+                    createdAt: record.createdAt,
+                    unreadCount: badgeVal
+                });
+            });
         })()
     );
 });
 
-// ===== 點擊系統推播橫幅：清除紅點、喚醒 AIRA_PWA 並跳轉目標頁面 =====
+// ===== 點擊系統推播橫幅：標記該則已讀、同步紅點並喚醒目標頁 =====
 self.addEventListener('notificationclick', (e) => {
     e.notification.close();
-    const rawUrl = (e.notification.data && e.notification.data.url) || './#account-push';
+    const nData = e.notification.data || {};
+    const rawUrl = nData.url || './#notifications';
     const targetUrl = new URL(rawUrl, self.registration.scope).href;
 
     e.waitUntil(
-        Promise.all([
-            resetUnreadBadge(),
-            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-                for (const client of clientList) {
-                    if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
-                        if ('navigate' in client) {
-                            client.navigate(targetUrl).catch(() => { });
-                        }
-                        return client.focus();
+        (async () => {
+            await markNotificationReadInDb(nData.notifId);
+            const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+            clientList.forEach((c) => c.postMessage({ type: 'AIRA_NOTIF_UPDATED' }));
+
+            for (const client of clientList) {
+                if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+                    if ('navigate' in client) {
+                        client.navigate(targetUrl).catch(() => { });
                     }
+                    return client.focus();
                 }
-                return self.clients.openWindow(targetUrl);
-            })
-        ])
+            }
+            return self.clients.openWindow(targetUrl);
+        })()
     );
 });

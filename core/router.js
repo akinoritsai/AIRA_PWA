@@ -1,4 +1,4 @@
-// core/router.js - 商業級響應式外殼（電腦側邊欄 / 手機底欄）+ 儀表板首頁 + 動態路由 + QR 分享
+// core/router.js - 商業級響應式外殼 + 通知訊息收件匣 + 設定頁推播入口 + QR 分享
 import { MODULES } from './config.js';
 import {
     applySettings,
@@ -16,20 +16,33 @@ import { mount as mountInvoiceLog } from '../modules/invoice-log/index.js';
 import { mount as mountModuleManager } from '../modules/module-manager/index.js';
 import { mount as mountSettings } from '../modules/settings/index.js';
 import { mount as mountAccountPush } from '../modules/account-push/index.js';
+import {
+    mount as mountNotifications,
+    getUnreadNotificationCount,
+    syncAppBadgeWithUnread
+} from '../modules/notifications/index.js';
 
 const STATIC_MOUNTS = {
     'travel-log': mountTravelLog,
     'invoice-log': mountInvoiceLog,
     'module-manager': mountModuleManager,
     'settings': mountSettings,
-    'account-push': mountAccountPush
+    'account-push': mountAccountPush,
+    'notifications': mountNotifications
 };
 
-const ACCOUNT_PUSH_MOD = {
-    id: 'account-push',
-    name: '推播中心',
-    desc: '帳號管理、裝置綁定與雲端鎖屏推播',
+const NOTIFICATIONS_MOD = {
+    id: 'notifications',
+    name: '通知訊息',
+    desc: '查看所有收到的系統提醒與未讀通知',
     category: 'system'
+};
+
+// 推播裝置綁定屬於「設定」下的子頁面，不列於側邊欄或業務模組
+const ACCOUNT_PUSH_SUBPAGE = {
+    id: 'account-push',
+    name: '推播通知與裝置綁定',
+    category: 'settings-sub'
 };
 
 // 本機 localhost 開發預覽時，QR Code 自動對應的正式公開網址
@@ -46,7 +59,7 @@ function qrSvg(size = 18) {
 }
 
 function renderModIcon(mod, size = 18) {
-    return mod.id === ACCOUNT_PUSH_MOD.id ? bellSvg(size) : iconSvg(mod.iconKey, size);
+    return mod.id === NOTIFICATIONS_MOD.id ? bellSvg(size) : iconSvg(mod.iconKey, size);
 }
 
 function esc(s) {
@@ -163,14 +176,18 @@ function injectShellStyles() {
             flex-direction: column;
         }
 
-        .aira-sidebar { display: none; }
-        .aira-workspace {
-            flex: 1;
-            min-width: 0;
-            min-height: 100dvh;
+        .aira-sidebar {
             display: flex;
             flex-direction: column;
-            background: var(--aira-surface);
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            width: var(--aira-sidebar-w);
+            background: #ffffff;
+            color: #334155;
+            border-right: 1px solid var(--aira-border);
+            z-index: 45;
+            padding: 1.15rem 0.85rem;
+            gap: 1.25rem;
         }
         #appRoot { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
@@ -198,7 +215,7 @@ function injectShellStyles() {
             font-family: inherit; white-space: nowrap;
         }
 
-        /* 手機底部導覽列（僅於總覽 / 模組管理 / 設定顯示，不與功能模組底欄重疊） */
+        /* 手機底部導覽列 */
         .aira-mobile-nav {
             display: none;
             position: fixed;
@@ -232,9 +249,9 @@ function injectShellStyles() {
                 position: fixed;
                 top: 0; left: 0; bottom: 0;
                 width: var(--aira-sidebar-w);
-                background: linear-gradient(180deg, var(--aira-navy-950) 0%, var(--aira-navy-900) 100%);
-                color: #e2e8f0;
-                border-right: 1px solid rgba(148, 163, 184, 0.14);
+                background: #ffffff;
+                color: #334155;
+                border-right: 1px solid var(--aira-border);
                 z-index: 45;
                 padding: 1.15rem 0.85rem;
                 gap: 1.25rem;
@@ -266,53 +283,62 @@ function injectShellStyles() {
 
         .aira-sb-brand {
             display: flex; align-items: center; gap: 0.65rem;
-            padding: 0.25rem 0.35rem 0.7rem;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            padding: 0.25rem 0.35rem 0.75rem;
+            border-bottom: 1px solid #f1f5f9;
         }
         .aira-sb-logo {
-            width: 2.25rem; height: 2.25rem; border-radius: 0.55rem;
-            object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.2); flex-shrink: 0;
+            width: 2.3rem; height: 2.3rem; border-radius: 0.6rem;
+            object-fit: cover; border: 1px solid #e2e8f0; flex-shrink: 0;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
         }
         .aira-sb-brand-text { flex: 1; min-width: 0; }
         .aira-sb-name {
-            font-size: 1rem; font-weight: 700; color: #ffffff; letter-spacing: 0.03em;
+            font-size: 1rem; font-weight: 800; color: #0f172a; letter-spacing: 0.02em;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .aira-sb-tag { font-size: 0.72rem; color: #64748b; }
+        .aira-sb-tag { font-size: 0.72rem; color: #94a3b8; }
         .aira-sb-qr-btn {
             width: 2rem; height: 2rem; flex-shrink: 0;
             border-radius: 0.5rem;
-            border: 1px solid rgba(148, 163, 184, 0.22);
-            background: rgba(255, 255, 255, 0.06);
-            color: #cbd5e1;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #475569;
             display: grid; place-items: center;
             cursor: pointer; transition: background 0.14s, color 0.14s, border-color 0.14s;
         }
         .aira-sb-qr-btn:hover {
-            background: rgba(255, 255, 255, 0.14);
-            border-color: rgba(255, 255, 255, 0.35);
-            color: #ffffff;
+            background: #eff6ff;
+            border-color: #bfdbfe;
+            color: var(--aira-primary);
         }
         .aira-sb-sec { display: flex; flex-direction: column; gap: 0.25rem; }
         .aira-sb-label {
-            font-size: 0.72rem; font-weight: 700; color: #64748b;
+            font-size: 0.72rem; font-weight: 700; color: #94a3b8;
             text-transform: uppercase; letter-spacing: 0.06em; padding: 0 0.65rem 0.25rem;
         }
         .aira-sb-item {
-            width: 100%; border: none; background: transparent; color: #cbd5e1;
+            width: 100%; border: none; background: transparent; color: #475569;
             border-radius: 0.6rem; padding: 0.62rem 0.75rem;
             display: flex; align-items: center; gap: 0.7rem;
             font-size: 0.92rem; font-weight: 600; cursor: pointer;
             font-family: inherit; text-align: left; transition: background 0.14s, color 0.14s;
         }
-        .aira-sb-item:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+        .aira-sb-item:hover { background: #f1f5f9; color: #0f172a; }
         .aira-sb-item.active {
-            background: rgba(37, 99, 235, 0.24); color: #ffffff;
-            box-shadow: inset 3px 0 0 var(--aira-cyan);
+            background: #eff6ff; color: var(--aira-primary);
+            box-shadow: inset 3px 0 0 var(--aira-primary);
         }
+        .aira-sb-badge {
+            margin-left: auto;
+            min-width: 1.25rem; height: 1.25rem; padding: 0 0.36rem;
+            border-radius: 999px; background: #ef4444; color: #ffffff;
+            font-size: 0.72rem; font-weight: 800;
+            display: none; align-items: center; justify-content: center;
+        }
+        .aira-sb-badge.show { display: inline-flex; }
         .aira-sb-spacer { flex: 1; }
         .aira-sb-footer {
-            border-top: 1px solid rgba(148, 163, 184, 0.15);
+            border-top: 1px solid #f1f5f9;
             padding-top: 0.85rem; display: flex; flex-direction: column; gap: 0.25rem;
         }
 
@@ -340,8 +366,9 @@ function injectShellStyles() {
             border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
             padding: 0.28rem 0.65rem; white-space: nowrap;
         }
-        /* 手機端右上角純白圖示圓鈕（QR + 鈴鐺，皆不使用金色） */
+        /* 手機端右上角純白圖示圓鈕（QR + 通知鈴鐺） */
         .dash-ico-btn {
+            position: relative;
             width: 2.35rem; height: 2.35rem;
             border-radius: 999px;
             border: 1px solid rgba(255, 255, 255, 0.24);
@@ -355,6 +382,16 @@ function injectShellStyles() {
             background: rgba(255, 255, 255, 0.24);
             border-color: rgba(255, 255, 255, 0.38);
         }
+        .dash-bell-badge {
+            position: absolute; top: -3px; right: -3px;
+            min-width: 1.12rem; height: 1.12rem; padding: 0 0.28rem;
+            border-radius: 999px; background: #ef4444; color: #ffffff;
+            border: 2px solid var(--aira-navy-950);
+            font-size: 0.66rem; font-weight: 800; line-height: 1;
+            display: none; align-items: center; justify-content: center;
+            box-sizing: border-box;
+        }
+        .dash-bell-badge.show { display: inline-flex; }
         @media (max-width: 520px) {
             .dash-storage-pill { display: none; }
         }
@@ -367,7 +404,6 @@ function injectShellStyles() {
             .dash-brand-img { display: none; }
             .dash-date { color: #64748b; }
             .dash-storage-pill { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
-            /* PC 端已於左側邊欄常駐 QR 與推播中心，隱藏首頁右上圓鈕避免重複 */
             .dash-ico-btn { display: none; }
         }
 
@@ -444,12 +480,85 @@ function injectShellStyles() {
             padding: 0.55rem 1.1rem; border-radius: 0.6rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;
         }
 
-        /* 抽屜樣式升級為無 Emoji 商業清單 */
+        /* 抽屜樣式 */
         .drawer-sheet { border-radius: 1.1rem 1.1rem 0 0; }
         .mod-card { border-color: #e2e8f0; border-radius: 0.75rem; padding: 0.8rem 0.9rem; }
         .mod-card .mod-ico {
             width: 2.25rem; height: 2.25rem; border-radius: 0.6rem;
             background: #f1f5f9; color: #2563eb; display: grid; place-items: center; flex-shrink: 0;
+        }
+
+        /* 嵌入於「設定」頁內的推播通知管理入口卡片 */
+        .aira-set-push-wrap {
+            width: 100%; box-sizing: border-box; margin-bottom: 0.85rem;
+        }
+        .aira-set-push-wrap.standalone {
+            max-width: 960px; margin: 0.9rem auto 0; padding: 0 1rem;
+        }
+        @media (min-width: 768px) {
+            .aira-set-push-wrap.standalone { padding: 0 2rem; }
+        }
+        .aira-set-push-card {
+            width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem;
+            padding: 0.95rem 1.05rem;
+            display: flex; align-items: center; gap: 0.85rem;
+            cursor: pointer; text-align: left; font-family: inherit;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+            transition: border-color 0.14s, box-shadow 0.14s;
+        }
+        .aira-set-push-card:hover {
+            border-color: #93c5fd; box-shadow: 0 6px 14px rgba(37, 99, 235, 0.07);
+        }
+        .aira-set-push-ico {
+            width: 2.55rem; height: 2.55rem; border-radius: 0.72rem; flex-shrink: 0;
+            background: #eff6ff; color: var(--aira-primary); display: grid; place-items: center;
+        }
+        .aira-set-push-body { flex: 1; min-width: 0; }
+        .aira-set-push-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .aira-set-push-title { font-size: 0.96rem; font-weight: 700; color: #0f172a; }
+        .aira-set-push-pill {
+            font-size: 0.72rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px;
+        }
+        .aira-set-push-pill.ok { background: #dcfce7; color: #166534; }
+        .aira-set-push-pill.warn { background: #fef3c7; color: #92400e; }
+        .aira-set-push-pill.off { background: #f1f5f9; color: #475569; }
+        .aira-set-push-desc { font-size: 0.8rem; color: #64748b; margin-top: 0.2rem; line-height: 1.4; }
+        .aira-set-push-arrow { color: #94a3b8; font-size: 1.15rem; font-weight: 700; flex-shrink: 0; }
+
+        /* 前景即時推播 Toast 橫幅 */
+        .aira-push-toast {
+            position: fixed;
+            top: calc(0.75rem + env(safe-area-inset-top));
+            left: 50%; transform: translate(-50%, -140%);
+            width: calc(100% - 1.5rem); max-width: 420px;
+            background: rgba(15, 23, 42, 0.94);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            color: #ffffff;
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            border-radius: 0.95rem;
+            padding: 0.8rem 0.95rem;
+            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
+            display: flex; align-items: center; gap: 0.75rem;
+            z-index: 95; cursor: pointer; opacity: 0;
+            transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s;
+        }
+        .aira-push-toast.show { transform: translate(-50%, 0); opacity: 1; }
+        .aira-push-toast-ico {
+            width: 2.15rem; height: 2.15rem; border-radius: 0.65rem; flex-shrink: 0;
+            background: rgba(37, 99, 235, 0.28); color: #93c5fd;
+            display: grid; place-items: center;
+        }
+        .aira-push-toast-body { flex: 1; min-width: 0; }
+        .aira-push-toast-title {
+            font-size: 0.88rem; font-weight: 700; color: #ffffff;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .aira-push-toast-msg {
+            font-size: 0.8rem; color: #cbd5e1; margin-top: 0.12rem;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .aira-push-toast-cta {
+            font-size: 0.76rem; font-weight: 700; color: #93c5fd; flex-shrink: 0;
         }
 
         /* 網址與 QR Code 分享彈窗 */
@@ -536,8 +645,109 @@ const btnCloseDrawer = document.getElementById('btnCloseDrawer');
 let sidebarEl = null;
 let mobileNavEl = null;
 let shareModalEl = null;
+let toastEl = null;
+let toastTimer = null;
 let currentModuleId = 'home';
 let currentCleanup = null;
+
+// ===== 前景即時推播 Toast 橫幅 =====
+function showForegroundPushToast({ title, body }) {
+    if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.className = 'aira-push-toast';
+        toastEl.addEventListener('click', () => {
+            toastEl.classList.remove('show');
+            navigateToModule(NOTIFICATIONS_MOD.id);
+        });
+        document.body.appendChild(toastEl);
+    }
+    toastEl.innerHTML = `
+        <div class="aira-push-toast-ico">${bellSvg(18)}</div>
+        <div class="aira-push-toast-body">
+            <div class="aira-push-toast-title">${esc(title || '新通知訊息')}</div>
+            <div class="aira-push-toast-msg">${esc(body || '')}</div>
+        </div>
+        <span class="aira-push-toast-cta">查看 ›</span>
+    `;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        if (toastEl) toastEl.classList.remove('show');
+    }, 4500);
+}
+
+// ===== 同步所有未讀徽章（手機鈴鐺 + PC 側邊欄 + OS App 圖示紅點）=====
+async function refreshUnreadIndicators() {
+    const count = await getUnreadNotificationCount();
+    const label = count > 99 ? '99+' : String(count);
+
+    const sbBadge = document.getElementById('airaSbNotifBadge');
+    if (sbBadge) {
+        sbBadge.textContent = label;
+        sbBadge.classList.toggle('show', count > 0);
+    }
+
+    const bellBadge = document.getElementById('dashBellBadge');
+    if (bellBadge) {
+        bellBadge.textContent = label;
+        bellBadge.classList.toggle('show', count > 0);
+    }
+
+    await syncAppBadgeWithUnread();
+}
+
+// ===== 將「推播通知與裝置綁定」專業入口卡片嵌入於「設定」頁 =====
+function enhanceSettingsPushEntry(rootEl) {
+    if (!rootEl || rootEl.querySelector('#airaSettingsPushEntry')) return;
+
+    const permSupported = typeof Notification !== 'undefined';
+    let pillClass = 'off';
+    let pillText = '未啟用';
+    if (!permSupported) {
+        pillClass = 'warn';
+        pillText = '需加入主畫面';
+    } else if (Notification.permission === 'granted') {
+        pillClass = 'ok';
+        pillText = '已啟用推播';
+    } else if (Notification.permission === 'denied') {
+        pillClass = 'warn';
+        pillText = '已封鎖';
+    }
+
+    const wrap = document.createElement('div');
+    wrap.id = 'airaSettingsPushEntry';
+    wrap.className = 'aira-set-push-wrap';
+    wrap.innerHTML = `
+        <button type="button" class="aira-set-push-card">
+            <div class="aira-set-push-ico">${bellSvg(20)}</div>
+            <div class="aira-set-push-body">
+                <div class="aira-set-push-row">
+                    <span class="aira-set-push-title">推播通知與裝置綁定</span>
+                    <span class="aira-set-push-pill ${pillClass}">${pillText}</span>
+                </div>
+                <div class="aira-set-push-desc">管理鎖屏推播授權、本機帳號綁定與雲端推播測試</div>
+            </div>
+            <span class="aira-set-push-arrow">›</span>
+        </button>
+    `;
+    wrap.querySelector('button').addEventListener('click', () => {
+        navigateToModule(ACCOUNT_PUSH_SUBPAGE.id);
+    });
+
+    const preferredContainer = rootEl.querySelector('.dash-body, .settings-body, .form-wrap, main');
+    if (preferredContainer) {
+        preferredContainer.insertBefore(wrap, preferredContainer.firstChild);
+        return;
+    }
+
+    wrap.classList.add('standalone');
+    const header = rootEl.querySelector('header, .aira-topbar, .topbar');
+    if (header && header.parentNode) {
+        header.parentNode.insertBefore(wrap, header.nextSibling);
+    } else {
+        rootEl.insertBefore(wrap, rootEl.firstChild);
+    }
+}
 
 // ===== 網址顯示、一鍵複製與 QR Code 彈窗 =====
 function getShareUrls() {
@@ -732,16 +942,18 @@ function ensureShellDOM() {
     document.body.appendChild(mobileNavEl);
 }
 
-function getSystemModsWithPush() {
+function getSystemModsForShell() {
     const base = MODULES.filter((m) => m.category === 'system');
-    return base.some((m) => m.id === ACCOUNT_PUSH_MOD.id) ? base : [ACCOUNT_PUSH_MOD, ...base];
+    return base.some((m) => m.id === NOTIFICATIONS_MOD.id) ? base : [NOTIFICATIONS_MOD, ...base];
 }
 
 function renderShellChrome() {
     ensureShellDOM();
     const st = getSettings();
     const featureMods = getEnabledFeatureModules();
-    const systemMods = getSystemModsWithPush();
+    const systemMods = getSystemModsForShell();
+    // 進入「推播通知與裝置綁定」子頁時，側邊欄高亮父層「設定」
+    const activeNavId = currentModuleId === ACCOUNT_PUSH_SUBPAGE.id ? 'settings' : currentModuleId;
 
     sidebarEl.innerHTML = `
         <div class="aira-sb-brand">
@@ -757,12 +969,12 @@ function renderShellChrome() {
 
         <div class="aira-sb-sec">
             <div class="aira-sb-label">${esc(t('nav.workspace', '工作區'))}</div>
-            <button type="button" class="aira-sb-item${currentModuleId === 'home' ? ' active' : ''}" data-nav="home">
+            <button type="button" class="aira-sb-item${activeNavId === 'home' ? ' active' : ''}" data-nav="home">
                 ${iconSvg('home', 18)}
                 <span>${esc(t('nav.home', '總覽'))}</span>
             </button>
             ${featureMods.map((m) => `
-                <button type="button" class="aira-sb-item${currentModuleId === m.id ? ' active' : ''}" data-nav="${esc(m.id)}">
+                <button type="button" class="aira-sb-item${activeNavId === m.id ? ' active' : ''}" data-nav="${esc(m.id)}">
                     ${renderModIcon(m, 18)}
                     <span>${esc(getModuleName(m.id, m.name))}</span>
                 </button>
@@ -774,9 +986,10 @@ function renderShellChrome() {
         <div class="aira-sb-footer">
             <div class="aira-sb-label">${esc(t('nav.system', '系統'))}</div>
             ${systemMods.map((m) => `
-                <button type="button" class="aira-sb-item${currentModuleId === m.id ? ' active' : ''}" data-nav="${esc(m.id)}">
+                <button type="button" class="aira-sb-item${activeNavId === m.id ? ' active' : ''}" data-nav="${esc(m.id)}">
                     ${renderModIcon(m, 18)}
                     <span>${esc(getModuleName(m.id, m.name))}</span>
+                    ${m.id === NOTIFICATIONS_MOD.id ? '<span class="aira-sb-badge" id="airaSbNotifBadge"></span>' : ''}
                 </button>
             `).join('')}
         </div>
@@ -805,7 +1018,7 @@ function renderShellChrome() {
     ];
 
     mobileNavEl.innerHTML = mobileItems.map((it) => `
-        <button type="button" class="aira-mnav-btn${currentModuleId === it.id ? ' active' : ''}" data-nav="${esc(it.id)}">
+        <button type="button" class="aira-mnav-btn${activeNavId === it.id ? ' active' : ''}" data-nav="${esc(it.id)}">
             ${iconSvg(it.iconKey, 20)}
             <span>${esc(it.label)}</span>
         </button>
@@ -820,6 +1033,7 @@ function renderShellChrome() {
     });
 
     document.body.classList.toggle('has-shell-nav', SHELL_NAV_VIEWS.has(currentModuleId));
+    refreshUnreadIndicators();
 }
 
 function openDrawer() {
@@ -854,7 +1068,7 @@ function renderModuleList() {
             name: getModuleName(m.id, m.name),
             desc: t(`moduleDesc.${m.id}`, m.desc || '')
         })),
-        ...getSystemModsWithPush().map((m) => ({
+        ...getSystemModsForShell().map((m) => ({
             id: m.id,
             iconKey: m.iconKey,
             name: getModuleName(m.id, m.name),
@@ -948,8 +1162,9 @@ async function renderHome() {
                         <button type="button" class="dash-ico-btn" id="dashShareQrBtn" title="網址與 QR Code" aria-label="網址與 QR Code">
                             ${qrSvg(18)}
                         </button>
-                        <button type="button" class="dash-ico-btn" id="dashPushBtn" title="推播中心" aria-label="推播中心">
+                        <button type="button" class="dash-ico-btn" id="dashNotifBtn" title="通知訊息" aria-label="通知訊息">
                             ${bellSvg(18)}
+                            <span class="dash-bell-badge" id="dashBellBadge"></span>
                         </button>
                     </div>
                 </div>
@@ -993,20 +1208,24 @@ async function renderHome() {
     });
     const shareQrBtn = appRoot.querySelector('#dashShareQrBtn');
     if (shareQrBtn) shareQrBtn.addEventListener('click', openShareModal);
-    const pushBtn = appRoot.querySelector('#dashPushBtn');
-    if (pushBtn) pushBtn.addEventListener('click', () => navigateToModule(ACCOUNT_PUSH_MOD.id));
+    const notifBtn = appRoot.querySelector('#dashNotifBtn');
+    if (notifBtn) notifBtn.addEventListener('click', () => navigateToModule(NOTIFICATIONS_MOD.id));
     const manageBtn = appRoot.querySelector('#dashManageMods');
     if (manageBtn) manageBtn.addEventListener('click', () => navigateToModule('module-manager'));
     const emptyBtn = appRoot.querySelector('#dashEmptyBtn');
     if (emptyBtn) emptyBtn.addEventListener('click', () => navigateToModule('module-manager'));
+
+    refreshUnreadIndicators();
 }
 
 async function loadModule(modId) {
     let target = MODULES.find((m) => m.id === modId);
-    if (!target && modId === ACCOUNT_PUSH_MOD.id) {
-        target = ACCOUNT_PUSH_MOD;
-    }
-    if (!target || (target.id !== ACCOUNT_PUSH_MOD.id && !isModuleEnabled(target))) {
+    if (!target && modId === NOTIFICATIONS_MOD.id) target = NOTIFICATIONS_MOD;
+    if (!target && modId === ACCOUNT_PUSH_SUBPAGE.id) target = ACCOUNT_PUSH_SUBPAGE;
+
+    const isBuiltinSystem =
+        target && (target.id === NOTIFICATIONS_MOD.id || target.id === ACCOUNT_PUSH_SUBPAGE.id);
+    if (!target || (!isBuiltinSystem && !isModuleEnabled(target))) {
         goHome();
         return;
     }
@@ -1026,9 +1245,14 @@ async function loadModule(modId) {
 
         const maybeCleanup = await mountFn(appRoot, {
             openModuleSwitcher: openDrawer,
-            goHome,
+            goHome: target.id === ACCOUNT_PUSH_SUBPAGE.id ? () => navigateToModule('settings') : goHome,
             navigateTo: navigateToModule
         });
+
+        if (target.id === 'settings') {
+            enhanceSettingsPushEntry(appRoot);
+        }
+
         const extraCleanup = target.id === 'travel-log'
             ? enhanceTravelLogUI(appRoot, { goHome })
             : null;
@@ -1083,20 +1307,6 @@ function syncFromHash() {
     }
 }
 
-// ===== 清除主畫面 App 圖示未讀紅點（開啟或切回前景時自動歸零）=====
-function clearUnreadBadge() {
-    if ('clearAppBadge' in navigator) {
-        navigator.clearAppBadge().catch(() => { });
-    }
-    if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.ready
-            .then((reg) => {
-                if (reg.active) reg.active.postMessage({ type: 'AIRA_CLEAR_BADGE' });
-            })
-            .catch(() => { });
-    }
-}
-
 btnCloseDrawer.addEventListener('click', closeDrawer);
 drawer.addEventListener('click', (e) => {
     if (e.target === drawer) closeDrawer();
@@ -1107,23 +1317,35 @@ window.addEventListener('app:settings-changed', () => {
     renderModuleList();
     if (currentModuleId === 'home') renderHome();
 });
+window.addEventListener('aira:notifications-changed', refreshUnreadIndicators);
 
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => { });
-        if (document.visibilityState === 'visible') clearUnreadBadge();
+        refreshUnreadIndicators();
     });
     navigator.serviceWorker.addEventListener('message', (e) => {
-        if (e.data && e.data.type === 'AIRA_PUSH_RECEIVED' && document.visibilityState === 'visible') {
-            clearUnreadBadge();
+        if (!e.data) return;
+        if (e.data.type === 'AIRA_PUSH_RECEIVED') {
+            refreshUnreadIndicators();
+            window.dispatchEvent(new CustomEvent('aira:notifications-changed'));
+            if (document.visibilityState === 'visible' && currentModuleId !== NOTIFICATIONS_MOD.id) {
+                showForegroundPushToast(e.data);
+            }
+        } else if (e.data.type === 'AIRA_NOTIF_UPDATED') {
+            refreshUnreadIndicators();
+            window.dispatchEvent(new CustomEvent('aira:notifications-changed'));
         }
     });
 }
 
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') clearUnreadBadge();
+    if (document.visibilityState === 'visible') {
+        refreshUnreadIndicators();
+        window.dispatchEvent(new CustomEvent('aira:notifications-changed'));
+    }
 });
-window.addEventListener('focus', clearUnreadBadge);
+window.addEventListener('focus', refreshUnreadIndicators);
 
 injectShellStyles();
 applySettings();
