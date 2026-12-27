@@ -1,7 +1,7 @@
 // modules/face-recognition/engine.js - 高辨識率純前端人臉辨識引擎（自託管 Human + 四層防誤判管線）
 
-const MODELS_BASE_URL = new URL('../../models/human/', import.meta.url).href;
-const HUMAN_ESM_URL = new URL('../../models/human/human.esm.js', import.meta.url).href;
+const MODELS_BASE_URL = new URL('../../Models/human/', import.meta.url).href;
+const HUMAN_ESM_URL = new URL('../../Models/human/human.esm.js', import.meta.url).href;
 
 let humanInstance = null;
 let loadPromise = null;
