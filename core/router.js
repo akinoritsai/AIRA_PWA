@@ -265,16 +265,34 @@ function injectShellStyles() {
         }
 
         .aira-sb-brand {
-            display: flex; align-items: center; gap: 0.7rem;
-            padding: 0.25rem 0.45rem 0.65rem;
+            display: flex; align-items: center; gap: 0.65rem;
+            padding: 0.25rem 0.35rem 0.7rem;
             border-bottom: 1px solid rgba(148, 163, 184, 0.15);
         }
         .aira-sb-logo {
             width: 2.25rem; height: 2.25rem; border-radius: 0.55rem;
             object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.2); flex-shrink: 0;
         }
-        .aira-sb-name { font-size: 1rem; font-weight: 700; color: #ffffff; letter-spacing: 0.03em; }
+        .aira-sb-brand-text { flex: 1; min-width: 0; }
+        .aira-sb-name {
+            font-size: 1rem; font-weight: 700; color: #ffffff; letter-spacing: 0.03em;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
         .aira-sb-tag { font-size: 0.72rem; color: #64748b; }
+        .aira-sb-qr-btn {
+            width: 2rem; height: 2rem; flex-shrink: 0;
+            border-radius: 0.5rem;
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            background: rgba(255, 255, 255, 0.06);
+            color: #cbd5e1;
+            display: grid; place-items: center;
+            cursor: pointer; transition: background 0.14s, color 0.14s, border-color 0.14s;
+        }
+        .aira-sb-qr-btn:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+        }
         .aira-sb-sec { display: flex; flex-direction: column; gap: 0.25rem; }
         .aira-sb-label {
             font-size: 0.72rem; font-weight: 700; color: #64748b;
@@ -316,23 +334,28 @@ function injectShellStyles() {
         }
         .dash-title { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.03em; }
         .dash-date { font-size: 0.8rem; color: #94a3b8; margin-top: 0.1rem; }
-        .dash-hero-actions { display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0; }
+        .dash-hero-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
         .dash-storage-pill {
             font-size: 0.76rem; color: #cbd5e1; background: rgba(255, 255, 255, 0.1);
             border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
             padding: 0.28rem 0.65rem; white-space: nowrap;
         }
-        .dash-qr-btn {
-            display: inline-flex; align-items: center; gap: 0.32rem;
-            font-size: 0.8rem; font-weight: 700; color: #ffffff;
-            background: rgba(255, 255, 255, 0.15);
-            border: 1px solid rgba(255, 255, 255, 0.26);
-            border-radius: 999px; padding: 0.34rem 0.75rem;
-            cursor: pointer; font-family: inherit; white-space: nowrap;
+        /* 手機端右上角純白圖示圓鈕（QR + 鈴鐺，皆不使用金色） */
+        .dash-ico-btn {
+            width: 2.35rem; height: 2.35rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+            display: inline-grid; place-items: center;
+            cursor: pointer; padding: 0;
             transition: background 0.14s, border-color 0.14s;
         }
-        .dash-qr-btn:hover { background: rgba(255, 255, 255, 0.24); }
-        @media (max-width: 440px) {
+        .dash-ico-btn:hover, .dash-ico-btn:active {
+            background: rgba(255, 255, 255, 0.24);
+            border-color: rgba(255, 255, 255, 0.38);
+        }
+        @media (max-width: 520px) {
             .dash-storage-pill { display: none; }
         }
         @media (min-width: 768px) {
@@ -344,8 +367,8 @@ function injectShellStyles() {
             .dash-brand-img { display: none; }
             .dash-date { color: #64748b; }
             .dash-storage-pill { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
-            .dash-qr-btn { color: var(--aira-primary); background: #eff6ff; border-color: #bfdbfe; }
-            .dash-qr-btn:hover { background: #dbeafe; }
+            /* PC 端已於左側邊欄常駐 QR 與推播中心，隱藏首頁右上圓鈕避免重複 */
+            .dash-ico-btn { display: none; }
         }
 
         .dash-body {
@@ -723,10 +746,13 @@ function renderShellChrome() {
     sidebarEl.innerHTML = `
         <div class="aira-sb-brand">
             <img class="aira-sb-logo" data-app-icon src="${esc(getIconUrl())}" alt="logo" />
-            <div>
+            <div class="aira-sb-brand-text">
                 <div class="aira-sb-name" data-app-name>${esc(st.appName)}</div>
                 <div class="aira-sb-tag">Personal Workspace</div>
             </div>
+            <button type="button" class="aira-sb-qr-btn" id="airaSbShareQr" title="網址與 QR Code" aria-label="網址與 QR Code">
+                ${qrSvg(16)}
+            </button>
         </div>
 
         <div class="aira-sb-sec">
@@ -753,10 +779,6 @@ function renderShellChrome() {
                     <span>${esc(getModuleName(m.id, m.name))}</span>
                 </button>
             `).join('')}
-            <button type="button" class="aira-sb-item" id="airaSbShareQr">
-                ${qrSvg(18)}
-                <span>網址與 QR Code</span>
-            </button>
         </div>
     `;
 
@@ -880,10 +902,7 @@ async function renderHome() {
     renderShellChrome();
 
     const st = getSettings();
-    const enabledFeatures = getEnabledFeatureModules();
-    const homeCards = enabledFeatures.some((m) => m.id === ACCOUNT_PUSH_MOD.id)
-        ? enabledFeatures
-        : [...enabledFeatures, ACCOUNT_PUSH_MOD];
+    const homeCards = getEnabledFeatureModules();
     const stats = await readDashboardStats();
     if (currentModuleId !== 'home') return;
 
@@ -926,9 +945,11 @@ async function renderHome() {
                     </div>
                     <div class="dash-hero-actions">
                         ${stats.storageText ? `<span class="dash-storage-pill">${esc(t('dash.localStorage', '本機空間'))} ${esc(stats.storageText)}</span>` : ''}
-                        <button type="button" class="dash-qr-btn" id="dashShareQrBtn">
-                            ${qrSvg(15)}
-                            <span>QR 分享</span>
+                        <button type="button" class="dash-ico-btn" id="dashShareQrBtn" title="網址與 QR Code" aria-label="網址與 QR Code">
+                            ${qrSvg(18)}
+                        </button>
+                        <button type="button" class="dash-ico-btn" id="dashPushBtn" title="推播中心" aria-label="推播中心">
+                            ${bellSvg(18)}
                         </button>
                     </div>
                 </div>
@@ -972,6 +993,8 @@ async function renderHome() {
     });
     const shareQrBtn = appRoot.querySelector('#dashShareQrBtn');
     if (shareQrBtn) shareQrBtn.addEventListener('click', openShareModal);
+    const pushBtn = appRoot.querySelector('#dashPushBtn');
+    if (pushBtn) pushBtn.addEventListener('click', () => navigateToModule(ACCOUNT_PUSH_MOD.id));
     const manageBtn = appRoot.querySelector('#dashManageMods');
     if (manageBtn) manageBtn.addEventListener('click', () => navigateToModule('module-manager'));
     const emptyBtn = appRoot.querySelector('#dashEmptyBtn');
