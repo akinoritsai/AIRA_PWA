@@ -1,5 +1,5 @@
 // serviceworker.js - AIRA_PWA 離線快取 + FCM 推播通知收件匣
-const CACHE_NAME = 'AIRA-pwa-v26';
+const CACHE_NAME = 'AIRA-pwa-v27';
 const APP_SHELL = [
     './',
     './index.html',
@@ -21,6 +21,11 @@ const APP_SHELL = [
     './modules/travel-log/templates.js',
     './modules/invoice-log/index.js',
     './modules/invoice-log/cloud-sync.js',
+    './modules/face-recognition/index.js',
+    './modules/face-recognition/engine.js',
+    './modules/face-recognition/directory.js',
+    './modules/face-recognition/scanner.js',
+    './modules/face-recognition/history.js',
     './modules/module-manager/index.js',
     './modules/settings/index.js',
     './modules/account-push/index.js',
@@ -173,6 +178,21 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
+    if (url.includes('/models/human/')) {
+        e.respondWith(
+            caches.match(e.request).then((cached) => {
+                if (cached) return cached;
+                return fetch(e.request).then((res) => {
+                    if (res && res.ok) {
+                        const copy = res.clone();
+                        caches.open('AIRA-ai-models-v1').then((cache) => cache.put(e.request, copy));
+                    }
+                    return res;
+                });
+            })
+        );
+        return;
+    }
     if (e.request.method !== 'GET') return;
     const url = e.request.url;
     if (!url.startsWith('http')) return;

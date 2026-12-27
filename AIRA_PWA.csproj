@@ -91,7 +91,13 @@
     <Content Include="Global.asax" />
     <Content Include="icons\AIRA_PWA.jpeg" />
     <Content Include="index.html" />
+    <Content Include="Models\human\human.esm.js" />
     <Content Include="modules\account-push\index.js" />
+    <Content Include="modules\face-recognition\directory.js" />
+    <Content Include="modules\face-recognition\engine.js" />
+    <Content Include="modules\face-recognition\history.js" />
+    <Content Include="modules\face-recognition\index.js" />
+    <Content Include="modules\face-recognition\scanner.js" />
     <Content Include="modules\invoice-log\cloud-sync.js" />
     <Content Include="modules\invoice-log\index.js" />
     <Content Include="modules\module-manager\index.js" />
@@ -110,6 +116,16 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="manifest.json" />
+    <Content Include="Models\human\antispoof.bin" />
+    <Content Include="Models\human\antispoof.json" />
+    <Content Include="Models\human\blazeface.bin" />
+    <Content Include="Models\human\blazeface.json" />
+    <Content Include="Models\human\facemesh.bin" />
+    <Content Include="Models\human\facemesh.json" />
+    <Content Include="Models\human\faceres.bin" />
+    <Content Include="Models\human\faceres.json" />
+    <Content Include="Models\human\liveness.bin" />
+    <Content Include="Models\human\liveness.json" />
     <None Include="packages.config" />
     <None Include="Web.Debug.config">
       <DependentUpon>Web.config</DependentUpon>
@@ -121,7 +137,6 @@
   <ItemGroup>
     <Folder Include="App_Data\" />
     <Folder Include="Controllers\" />
-    <Folder Include="Models\" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

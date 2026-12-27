@@ -25,6 +25,14 @@ export const MODULES = [
         entry: '../modules/invoice-log/index.js'
     },
     {
+        id: 'face-recognition',
+        name: '人臉辨識',
+        desc: '上下班刷卡、會議參加簽到與人員特徵名單',
+        iconKey: 'userCheck',
+        category: 'feature',
+        enabledByDefault: true
+    },
+    {
         id: 'module-manager',
         name: '模組管理',
         desc: '管理已內建功能模組的啟用狀態與自訂顯示名稱',

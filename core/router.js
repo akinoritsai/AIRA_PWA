@@ -20,10 +20,12 @@ import {
     getUnreadNotificationCount,
     syncAppBadgeWithUnread
 } from '../modules/notifications/index.js';
+import { mount as mountFaceRecognition } from '../modules/face-recognition/index.js';
 
 const STATIC_MOUNTS = {
     'travel-log': mountTravelLog,
     'invoice-log': mountInvoiceLog,
+    'face-recognition': mountFaceRecognition,
     'module-manager': mountModuleManager,
     'settings': mountSettings,
     'account-push': mountAccountPush,
