@@ -137,7 +137,14 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="App_Data\" />
-    <Folder Include="Controllers\" />
+    <Folder Include="Controllers\FaceRecognition\" />
+    <Folder Include="Controllers\Invoice\" />
+    <Folder Include="Controllers\System\" />
+    <Folder Include="Controllers\Travel\" />
+    <Folder Include="Models\FaceRecognition\" />
+    <Folder Include="Models\Invoice\" />
+    <Folder Include="Models\System\" />
+    <Folder Include="Models\Travel\" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
