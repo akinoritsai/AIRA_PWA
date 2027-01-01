@@ -87,19 +87,54 @@ async function ensureHtml5Qr() {
     return window.Html5Qrcode;
 }
 
-// 安全解碼 Base64（財政部 QR Code 編碼方式 2）
+// 安全解碼品名（支援 0=Big5、1=UTF-8、2=Base64）
 function decodeItemName(rawName, encoding) {
     const text = String(rawName || '').trim();
     if (!text) return '';
+
+    const isLatin1Bytes = [...text].every((c) => c.charCodeAt(0) <= 0xff);
+    const hasHighByte = [...text].some((c) => c.charCodeAt(0) >= 0x80);
+
+    // 編碼 2：Base64（先試 UTF-8，失敗再試 Big5）
     if (encoding === '2') {
         try {
             const bin = atob(text);
             const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-            return new TextDecoder('utf-8').decode(bytes).trim();
+            try {
+                return new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+            } catch {
+                return new TextDecoder('big5').decode(bytes).trim();
+            }
         } catch {
             return text;
         }
     }
+
+    // 編碼 0：Big5（掃碼元件常將 Big5 原始位元組讀成 Latin-1 亂碼，轉回 byte 後用 Big5 解碼）
+    if (encoding === '0' && isLatin1Bytes && hasHighByte) {
+        try {
+            const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+            return new TextDecoder('big5').decode(bytes).trim();
+        } catch {
+            return text;
+        }
+    }
+
+    // 編碼 1：UTF-8（若被誤讀成 Latin-1，也自動嘗試還原）
+    if (encoding === '1' && isLatin1Bytes && hasHighByte) {
+        try {
+            const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+            return new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+        } catch {
+            try {
+                const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+                return new TextDecoder('big5').decode(bytes).trim();
+            } catch {
+                return text;
+            }
+        }
+    }
+
     return text;
 }
 
@@ -220,7 +255,11 @@ function openLiveQrScanner() {
                 { facingMode: 'environment' },
                 {
                     fps: 12,
-                    qrbox: { width: 180, height: 180 },
+                    qrbox: (viewfinderWidth, viewfinderHeight) => {
+                        const side = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.72);
+                        const size = Math.max(220, Math.min(side, 320));
+                        return { width: size, height: size };
+                    },
                     videoConstraints: {
                         facingMode: 'environment',
                         width: { ideal: 1920 },
