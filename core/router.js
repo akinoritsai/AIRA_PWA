@@ -1,4 +1,4 @@
-// core/router.js - 商業級響應式外殼（護眼企業綠＋懸浮膠囊底欄突出中鈕＋電腦白底側邊欄）
+// core/router.js - 商業級響應式外殼（護眼企業綠＋懸浮膠囊底欄突出中鈕＋全畫面動態天氣背景與冷暖互動）
 import { MODULES } from './config.js';
 import {
     applySettings,
@@ -415,13 +415,169 @@ function injectShellStyles() {
             padding-top: 0.85rem; display: flex; flex-direction: column; gap: 0.25rem;
         }
 
-        /* ===== 商業級首頁儀表板 ===== */
+        /* ===== 商業級首頁儀表板與全畫面動態天氣背景 ===== */
         .dash-page {
             display: flex;
             flex-direction: column;
             min-height: 100dvh;
             background: var(--aira-surface);
+            transition: background 0.6s ease;
         }
+        .dash-page[data-wx-theme="sunny"]  { background: linear-gradient(180deg, #fde68a 0%, #fef3c7 34%, #f8fafc 100%); }
+        .dash-page[data-wx-theme="clear"]  { background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 34%, #f4f7f6 100%); }
+        .dash-page[data-wx-theme="cloudy"] { background: linear-gradient(180deg, #cbd5e1 0%, #e2e8f0 36%, #f4f7f6 100%); }
+        .dash-page[data-wx-theme="rain"]   { background: linear-gradient(180deg, #94a3b8 0%, #cbd5e1 38%, #e2e8f0 100%); }
+        .dash-page[data-wx-theme="cold"]   { background: linear-gradient(180deg, #bfdbfe 0%, #dbeafe 36%, #f1f5f9 100%); }
+        .dash-page[data-wx-theme="night"]  { background: linear-gradient(180deg, #1e293b 0%, #334155 48%, #475569 100%); }
+
+        /* 夜晚模式提亮背景上的文字，維持高對比護眼 */
+        .dash-page[data-wx-theme="night"] .dash-greet-title,
+        .dash-page[data-wx-theme="night"] .dash-sec-title {
+            color: #f8fafc;
+        }
+        .dash-page[data-wx-theme="night"] .dash-greet-sub {
+            color: #cbd5e1;
+        }
+        .dash-page[data-wx-theme="night"] .dash-sec-link {
+            color: #6ee7b7;
+        }
+
+        /* 今日全天天氣毛玻璃卡片 */
+        .aira-wx-card {
+            padding: 0.9rem 1rem;
+            border-radius: 1.15rem;
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+            color: #0f172a;
+        }
+        .dash-page[data-wx-theme="night"] .aira-wx-card {
+            background: rgba(15, 23, 42, 0.56);
+            border-color: rgba(255, 255, 255, 0.14);
+            color: #f8fafc;
+        }
+        .aira-wx-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.6rem;
+        }
+        .aira-wx-now {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .aira-wx-ico { font-size: 2.15rem; line-height: 1; }
+        .aira-wx-temp { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+        .aira-wx-meta { font-size: 0.82rem; opacity: 0.84; margin-top: 0.18rem; font-weight: 600; }
+        .aira-wx-loc {
+            font-size: 0.78rem;
+            font-weight: 700;
+            opacity: 0.82;
+            text-align: right;
+            cursor: pointer;
+            padding: 0.25rem 0.35rem;
+            border-radius: 0.5rem;
+        }
+        .aira-wx-loc:active { opacity: 0.55; }
+        .aira-wx-hours {
+            margin-top: 0.75rem;
+            padding-top: 0.65rem;
+            border-top: 1px solid rgba(148, 163, 184, 0.28);
+            display: flex;
+            gap: 0.4rem;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+        .aira-wx-hours::-webkit-scrollbar { display: none; }
+        .aira-wx-hr {
+            flex: 0 0 auto;
+            min-width: 3.45rem;
+            padding: 0.42rem 0.35rem;
+            border-radius: 0.7rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.18rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .aira-wx-hr.now {
+            background: rgba(31, 92, 78, 0.16);
+            color: #134e4a;
+            font-weight: 800;
+        }
+        .dash-page[data-wx-theme="night"] .aira-wx-hr.now {
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+        }
+        .aira-wx-hr-ico { font-size: 1.2rem; line-height: 1.1; }
+        .aira-wx-hr-t { font-size: 0.86rem; font-weight: 800; }
+        .aira-wx-hr-rain { font-size: 0.7rem; color: #2563eb; font-weight: 700; min-height: 0.95rem; }
+        .dash-page[data-wx-theme="night"] .aira-wx-hr-rain { color: #7dd3fc; }
+
+        /* 冷生火 / 熱冰水 互動小氛圍條 */
+        .aira-wx-comfort {
+            margin-top: 0.65rem;
+            padding: 0.52rem 0.78rem;
+            border-radius: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.55rem;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            user-select: none;
+            transition: transform 0.14s;
+        }
+        .aira-wx-comfort:active { transform: scale(0.98); }
+        .aira-wx-comfort.fire {
+            background: linear-gradient(90deg, rgba(251, 146, 60, 0.22) 0%, rgba(239, 68, 68, 0.14) 100%);
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            color: #9a3412;
+        }
+        .dash-page[data-wx-theme="night"] .aira-wx-comfort.fire {
+            background: linear-gradient(90deg, rgba(251, 146, 60, 0.28) 0%, rgba(239, 68, 68, 0.2) 100%);
+            color: #fed7aa;
+        }
+        .aira-wx-comfort.ice {
+            background: linear-gradient(90deg, rgba(56, 189, 248, 0.22) 0%, rgba(14, 165, 233, 0.12) 100%);
+            border: 1px solid rgba(14, 165, 233, 0.35);
+            color: #075985;
+        }
+        .dash-page[data-wx-theme="night"] .aira-wx-comfort.ice {
+            background: linear-gradient(90deg, rgba(56, 189, 248, 0.26) 0%, rgba(14, 165, 233, 0.18) 100%);
+            color: #bae6fd;
+        }
+        .aira-wx-comfort.mild {
+            background: rgba(31, 92, 78, 0.1);
+            border: 1px solid rgba(31, 92, 78, 0.2);
+            color: #1f5c4e;
+        }
+        .dash-page[data-wx-theme="night"] .aira-wx-comfort.mild {
+            background: rgba(110, 231, 183, 0.14);
+            color: #a7f3d0;
+        }
+        .aira-wx-comfort-left { display: flex; align-items: center; gap: 0.48rem; }
+        .aira-wx-comfort-ico { font-size: 1.35rem; line-height: 1; display: inline-block; }
+        .aira-wx-comfort.fire .aira-wx-comfort-ico { animation: airaFireFlicker 1.1s ease-in-out infinite alternate; }
+        .aira-wx-comfort.ice .aira-wx-comfort-ico  { animation: airaIceBob 2s ease-in-out infinite; }
+        .aira-wx-comfort-act { font-size: 0.74rem; opacity: 0.8; white-space: nowrap; }
+
+        @keyframes airaFireFlicker {
+            0%   { transform: scale(1) rotate(-3deg); filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.75)); }
+            100% { transform: scale(1.16) rotate(3deg); filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.9)); }
+        }
+        @keyframes airaIceBob {
+            0%, 100% { transform: translateY(0); filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.55)); }
+            50%      { transform: translateY(-3px); filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.8)); }
+        }
+
         .dash-hero {
             background: linear-gradient(180deg, var(--aira-navy-950) 0%, var(--aira-navy-900) 100%);
             color: #ffffff;
@@ -494,7 +650,7 @@ function injectShellStyles() {
             padding: 1.15rem 1rem calc(6.75rem + env(safe-area-inset-bottom));
             display: flex;
             flex-direction: column;
-            gap: 1.25rem;
+            gap: 1.15rem;
         }
         @media (min-width: 768px) {
             .dash-body { padding: 1.5rem 2rem 2.5rem; }
@@ -518,11 +674,11 @@ function injectShellStyles() {
 
         /* 4 顆高頻快捷鍵白色浮動卡 */
         .dash-quick-card {
-            background: #ffffff;
-            border: 1px solid var(--aira-border);
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(229, 235, 232, 0.9);
             border-radius: 1.25rem;
             padding: 1rem 0.65rem;
-            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 0.35rem;
@@ -598,11 +754,11 @@ function injectShellStyles() {
         }
         .dash-kpi-row {
             width: 100%;
-            background: #ffffff;
-            border: 1px solid var(--aira-border);
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(229, 235, 232, 0.9);
             border-radius: 1.1rem;
             padding: 1.05rem 1.15rem;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -659,8 +815,8 @@ function injectShellStyles() {
             }
         }
         .dash-mod-card {
-            background: #ffffff;
-            border: 1px solid var(--aira-border);
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(229, 235, 232, 0.9);
             border-radius: 1.1rem;
             padding: 0.95rem 0.85rem;
             display: flex;
@@ -669,7 +825,7 @@ function injectShellStyles() {
             cursor: pointer;
             text-align: left;
             font-family: inherit;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
             transition: border-color 0.14s, transform 0.12s, box-shadow 0.14s;
         }
         .dash-mod-card:hover {
@@ -707,14 +863,14 @@ function injectShellStyles() {
 
         /* 底部裝置與本機 AI 狀態卡 */
         .dash-status-card {
-            background: #ffffff;
-            border: 1px solid var(--aira-border);
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(229, 235, 232, 0.9);
             border-radius: 1.15rem;
             padding: 1.05rem 1.1rem;
             display: flex;
             align-items: center;
             gap: 0.85rem;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
         }
         .dash-status-ico {
             width: 2.7rem;
@@ -912,6 +1068,7 @@ function injectShellStyles() {
             background: #f8fafc; border-radius: 0.55rem; padding: 0.55rem 0.7rem;
         }
         .aira-qr-hint.warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+
         /* 首次進入首頁「一鍵開啟推播」提示窗 */
         .aira-push-prompt-mask {
             position: fixed; inset: 0; z-index: 92;
@@ -950,7 +1107,7 @@ function injectShellStyles() {
             background: transparent; color: #64748b;
             font-size: 0.88rem; font-weight: 600; cursor: pointer; font-family: inherit;
         }
-        `;
+    `;
     document.head.appendChild(style);
 }
 
@@ -1462,7 +1619,6 @@ async function silentSyncPushSubscription() {
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
-            // 已有訂閱：派發事件讓推播模組或未來後端 API 靜默同步
             window.dispatchEvent(new CustomEvent('aira:push-subscription-ready', { detail: sub }));
         }
     } catch { /* ignore */ }
@@ -1495,7 +1651,6 @@ function showOneTapPushPrompt() {
         });
 
         mask.querySelector('#airaPushPromptAllow').addEventListener('click', () => {
-            // 必須在點擊事件內同步呼叫 requestPermission，才不會被 iOS Safari 擋掉
             Notification.requestPermission().then(async (perm) => {
                 close();
                 if (perm === 'granted') {
@@ -1527,13 +1682,180 @@ function maybePromptPushOnHome() {
 
     if (Notification.permission !== 'default') return;
 
-    // 若使用者曾點「稍後再說」，7 天內不再重複彈出
     const lastDismiss = Number(localStorage.getItem(PUSH_PROMPT_DISMISS_KEY) || 0);
     if (Date.now() - lastDismiss < 7 * 24 * 60 * 60 * 1000) return;
 
     setTimeout(() => {
         if (currentModuleId === 'home') showOneTapPushPrompt();
     }, 600);
+}
+
+// ===== 首頁全天天氣變化（每 2 小時）＋ 依天氣變換整頁底色 ＋ 冷生火／熱冰水 =====
+const WX_CACHE_KEY = 'aira_home_weather_v1';
+const WX_CACHE_TTL = 30 * 60 * 1000; // 30 分鐘快取
+
+function decodeWmoWeather(code, isDay = 1) {
+    if (code === 0) return { label: isDay ? '晴朗' : '晴夜', icon: isDay ? '☀️' : '🌙', kind: 'clear' };
+    if (code <= 2) return { label: '晴時多雲', icon: isDay ? '⛅' : '☁️', kind: 'clear' };
+    if (code === 3) return { label: '陰天多雲', icon: '☁️', kind: 'cloudy' };
+    if (code === 45 || code === 48) return { label: '有霧', icon: '🌫️', kind: 'cloudy' };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { label: '有雨', icon: '🌧️', kind: 'rain' };
+    if (code >= 71 && code <= 77) return { label: '降雪', icon: '❄️', kind: 'cold' };
+    if (code >= 95) return { label: '雷陣雨', icon: '⛈️', kind: 'rain' };
+    return { label: '多雲', icon: '⛅', kind: 'cloudy' };
+}
+
+function pickWeatherTheme(code, temp, isDay) {
+    if (!isDay) return 'night';
+    const info = decodeWmoWeather(code, isDay);
+    if (info.kind === 'rain') return 'rain';
+    if (temp <= 16) return 'cold';
+    if (info.kind === 'clear' && temp >= 25) return 'sunny';
+    if (info.kind === 'clear') return 'clear';
+    return 'cloudy';
+}
+
+function getQuickCoords() {
+    return new Promise((resolve) => {
+        const fallback = { lat: 25.067, lon: 121.662, label: '汐止區' };
+        if (!navigator.geolocation) return resolve(fallback);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, label: '目前位置' }),
+            () => resolve(fallback),
+            { enableHighAccuracy: false, timeout: 3500, maximumAge: 600000 }
+        );
+    });
+}
+
+async function fetchTodayWeather(force = false) {
+    try {
+        const cached = JSON.parse(localStorage.getItem(WX_CACHE_KEY) || 'null');
+        if (!force && cached && Date.now() - cached.savedAt < WX_CACHE_TTL) {
+            return cached.data;
+        }
+    } catch { /* ignore */ }
+
+    const { lat, lon, label } = await getQuickCoords();
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}`
+        + `&current=temperature_2m,apparent_temperature,weather_code,is_day`
+        + `&hourly=temperature_2m,weather_code,precipitation_probability`
+        + `&timezone=Asia%2FTaipei&forecast_days=1`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('weather fetch failed');
+    const json = await res.json();
+    const data = { label, current: json.current, hourly: json.hourly };
+    localStorage.setItem(WX_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+    return data;
+}
+
+async function initHomeWeather(force = false) {
+    const card = document.getElementById('airaHomeWeatherCard');
+    if (!card) return;
+    const bgHost = card.closest('.dash-page');
+
+    if (force) {
+        card.innerHTML = `<div style="font-size:0.84rem;opacity:0.75;">正在更新今日天氣...</div>`;
+    }
+
+    try {
+        const wx = await fetchTodayWeather(force);
+        if (currentModuleId !== 'home' || !document.getElementById('airaHomeWeatherCard')) return;
+
+        const cur = wx.current;
+        const temp = Math.round(cur.temperature_2m);
+        const feels = Math.round(cur.apparent_temperature);
+        const info = decodeWmoWeather(cur.weather_code, cur.is_day);
+        const theme = pickWeatherTheme(cur.weather_code, temp, cur.is_day);
+
+        if (bgHost) bgHost.dataset.wxTheme = theme;
+
+        const nowHour = new Date().getHours();
+        const nowSlot = Math.floor(nowHour / 2) * 2;
+        const times = wx.hourly?.time || [];
+        const temps = wx.hourly?.temperature_2m || [];
+        const codes = wx.hourly?.weather_code || [];
+        const rains = wx.hourly?.precipitation_probability || [];
+
+        const validTemps = temps.filter((v) => typeof v === 'number');
+        const minT = validTemps.length ? Math.round(Math.min(...validTemps)) : temp;
+        const maxT = validTemps.length ? Math.round(Math.max(...validTemps)) : temp;
+
+        // 每 2 個小時顯示一格（00, 02, 04 ... 22）
+        const hourItems = times.map((tStr, i) => {
+            const hr = Number(String(tStr).slice(11, 13));
+            if (hr % 2 !== 0) return '';
+            const isHrDay = hr >= 6 && hr < 18 ? 1 : 0;
+            const hInfo = decodeWmoWeather(codes[i], isHrDay);
+            const hTemp = Math.round(temps[i]);
+            const rainProb = Math.max(Number(rains[i] || 0), Number(rains[i + 1] || 0));
+            const isNow = hr === nowSlot;
+            return `
+                <div class="aira-wx-hr${isNow ? ' now' : ''}" data-wx-hr="${hr}">
+                    <span>${isNow ? '現在' : `${String(hr).padStart(2, '0')}時`}</span>
+                    <span class="aira-wx-hr-ico">${hInfo.icon}</span>
+                    <span class="aira-wx-hr-t">${hTemp}°</span>
+                    <span class="aira-wx-hr-rain">${rainProb > 0 ? `💧${rainProb}%` : ''}</span>
+                </div>
+            `;
+        }).join('');
+
+        // 依體感／氣溫自動決定：冷就生火、熱就給冰水
+        let comfort = { cls: 'mild', ico: '🍃', msg: '氣溫舒適，適合出門散步', act: '' };
+        if (feels <= 18 || temp <= 18) {
+            comfort = { cls: 'fire', ico: '🔥', msg: '天氣偏冷，已為你生起暖爐火', act: '點此添柴' };
+        } else if (feels >= 28 || temp >= 27) {
+            comfort = { cls: 'ice', ico: '🧊', msg: '天氣炎熱，來杯透心涼冰水', act: '再加冰塊' };
+        }
+
+        card.innerHTML = `
+            <div class="aira-wx-top">
+                <div class="aira-wx-now">
+                    <span class="aira-wx-ico">${info.icon}</span>
+                    <div>
+                        <div class="aira-wx-temp">${temp}°C</div>
+                        <div class="aira-wx-meta">${esc(info.label)} · 體感 ${feels}°C · ${minT}°~${maxT}°</div>
+                    </div>
+                </div>
+                <div class="aira-wx-loc" id="airaWxRefresh" title="點擊重新整理天氣">
+                    <div>${esc(wx.label)}</div>
+                    <div>點此更新 ↻</div>
+                </div>
+            </div>
+            <div class="aira-wx-comfort ${comfort.cls}" id="airaWxComfort">
+                <div class="aira-wx-comfort-left">
+                    <span class="aira-wx-comfort-ico">${comfort.ico}</span>
+                    <span id="airaWxComfortMsg">${esc(comfort.msg)}</span>
+                </div>
+                ${comfort.act ? `<span class="aira-wx-comfort-act">${esc(comfort.act)}</span>` : ''}
+            </div>
+            <div class="aira-wx-hours" id="airaWxHours">${hourItems}</div>
+        `;
+
+        const nowEl = card.querySelector('.aira-wx-hr.now');
+        if (nowEl) nowEl.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' });
+
+        card.querySelector('#airaWxRefresh')?.addEventListener('click', () => initHomeWeather(true));
+
+        // 點擊營火或冰水的小互動回饋
+        const comfortEl = card.querySelector('#airaWxComfort');
+        if (comfortEl && (comfort.cls === 'fire' || comfort.cls === 'ice')) {
+            let clicks = 0;
+            comfortEl.addEventListener('click', () => {
+                clicks++;
+                const msgEl = card.querySelector('#airaWxComfortMsg');
+                if (comfort.cls === 'fire') {
+                    msgEl.textContent = `已添柴第 ${clicks} 次，火更旺了 🔥`;
+                } else {
+                    msgEl.textContent = `已多加 ${clicks} 顆冰塊，透心涼 🧊`;
+                }
+            });
+        }
+    } catch {
+        if (document.getElementById('airaHomeWeatherCard')) {
+            card.innerHTML = `<div style="font-size:0.84rem;opacity:0.75;">暫時無法取得天氣資訊（離線或網路異常）</div>`;
+        }
+    }
 }
 
 async function renderHome() {
@@ -1625,6 +1947,9 @@ async function renderHome() {
                     <div class="dash-greet-sub">個人行動助理 · 離線可用</div>
                 </div>
 
+                <!-- 今日全天天氣變化卡（並同步驅動整頁背景色） -->
+                <div id="airaHomeWeatherCard" class="aira-wx-card">載入今日天氣中...</div>
+
                 <!-- 4 顆高頻快捷鍵白色浮動卡 -->
                 <div class="dash-quick-card">
                     <button type="button" class="dash-quick-btn" data-open-mod="${isModuleEnabled('face-recognition') ? 'face-recognition' : 'module-manager'}">
@@ -1710,6 +2035,7 @@ async function renderHome() {
 
     refreshUnreadIndicators();
     maybePromptPushOnHome();
+    initHomeWeather();
 }
 
 async function loadModule(modId) {
