@@ -98,7 +98,6 @@
     <Content Include="modules\face-recognition\history.js" />
     <Content Include="modules\face-recognition\index.js" />
     <Content Include="modules\face-recognition\scanner.js" />
-    <Content Include="modules\invoice-log\cloud-sync.js" />
     <Content Include="modules\invoice-log\index.js" />
     <Content Include="modules\module-manager\index.js" />
     <Content Include="modules\notifications\index.js" />

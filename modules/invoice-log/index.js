@@ -1,5 +1,4 @@
-// modules/invoice-log/index.js - 商業級發票管理模組（含財政部 CSV 快捷匯入與 Gmail 雲端同步）
-import { mountCloudSync } from './cloud-sync.js';
+// modules/invoice-log/index.js - 商業級發票管理模組（護眼企業綠＋QR Code 品項明細解析）
 import { openCamera } from '../../core/media/camera.js';
 import { getModuleName } from '../../core/settings/settings.js';
 import { iconSvg } from '../../core/icons.js';
@@ -12,7 +11,6 @@ import {
 
 const MODULE_ID = 'invoice-log';
 const SELLER_MAP_KEY = 'aira_seller_map';
-const MOF_PORTAL_URL = 'https://www.einvoice.nat.gov.tw/';
 const pad = (n) => String(n).padStart(2, '0');
 
 function toDateStr(d) {
@@ -41,173 +39,6 @@ function normalizeInvoiceNo(raw) {
 
 function isValidInvoiceNo(val) {
     return /^[A-Z]{2}-\d{8}$/.test(normalizeInvoiceNo(val));
-}
-
-function normalizeDateString(raw) {
-    const s = String(raw || '').trim();
-    if (!s) return '';
-    // YYYYMMDD (例如 20261225)
-    let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    // YYYY/MM/DD、YYYY-MM-DD 或 YYYY年MM月DD日
-    m = s.match(/^(\d{4})\s*[\/\-年]\s*(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/);
-    if (m) return `${m[1]}-${pad(Number(m[2]))}-${pad(Number(m[3]))}`;
-    // 民國年 YYY/MM/DD、YYY-MM-DD 或 YYY年MM月DD日 (例如 115/12/25)
-    m = s.match(/^(\d{2,3})\s*[\/\-年]\s*(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/);
-    if (m) return `${Number(m[1]) + 1911}-${pad(Number(m[2]))}-${pad(Number(m[3]))}`;
-    // 民國年 7 碼 YYYMMDD (例如 1151225)
-    m = s.match(/^(\d{3})(\d{2})(\d{2})$/);
-    if (m) return `${Number(m[1]) + 1911}-${m[2]}-${m[3]}`;
-    return '';
-}
-
-function parseAmountNumber(raw) {
-    const clean = String(raw || '').replace(/[,$\s元]/g, '');
-    if (!clean) return '';
-    const num = Number(clean);
-    return Number.isFinite(num) ? String(Math.round(num)) : '';
-}
-
-async function decodeCsvFile(file) {
-    const buf = await file.arrayBuffer();
-    try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\uFEFF/, '');
-    } catch {
-        try {
-            return new TextDecoder('big5').decode(buf);
-        } catch {
-            return new TextDecoder('utf-8').decode(buf).replace(/^\uFEFF/, '');
-        }
-    }
-}
-
-function parseCsvLine(line) {
-    const out = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (inQuotes) {
-            if (ch === '"' && line[i + 1] === '"') {
-                cur += '"';
-                i++;
-            } else if (ch === '"') {
-                inQuotes = false;
-            } else {
-                cur += ch;
-            }
-        } else if (ch === '"') {
-            inQuotes = true;
-        } else if (ch === ',') {
-            out.push(cur.trim());
-            cur = '';
-        } else {
-            cur += ch;
-        }
-    }
-    out.push(cur.trim());
-    return out;
-}
-
-// 解析財政部電子發票匯出檔（同時相容 M|... 直線格式 與 標準逗號 CSV）
-function parseMofCsvText(text) {
-    const lines = String(text || '')
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-
-    const parsed = [];
-    let skippedVoid = 0;
-
-    // 1. 財政部載具查詢「M|...」直線分隔格式
-    const mLines = lines.filter((l) => /^M\|/i.test(l));
-    if (mLines.length > 0) {
-        for (const line of mLines) {
-            const cols = line.split('|').map((c) => c.trim());
-            // M|載具名稱|載具號碼|發票日期|商店統編|商店店名|發票號碼|總金額|發票狀態
-            const status = cols[8] || '';
-            if (/作廢|void/i.test(status)) {
-                skippedVoid++;
-                continue;
-            }
-            const invoiceNo = normalizeInvoiceNo(cols[6] || '');
-            if (!isValidInvoiceNo(invoiceNo)) continue;
-            parsed.push({
-                invoiceNo,
-                date: normalizeDateString(cols[3] || ''),
-                sellerId: (cols[4] || '').replace(/\D/g, '').slice(0, 8),
-                store: cols[5] || '',
-                amount: parseAmountNumber(cols[7] || ''),
-                memo: cols[1] ? `載具：${cols[1]}` : ''
-            });
-        }
-        return { rows: parsed, skippedVoid };
-    }
-
-    // 2. 標準逗號分隔 CSV（自動比對標題列）
-    let headerIdx = -1;
-    let colMap = { no: -1, date: -1, amount: -1, store: -1, sellerId: -1, status: -1, carrier: -1 };
-
-    for (let i = 0; i < Math.min(lines.length, 10); i++) {
-        const cols = parseCsvLine(lines[i]);
-        const findCol = (re) => cols.findIndex((c) => re.test(c));
-        const noIdx = findCol(/發票號碼|號碼|invoice/i);
-        if (noIdx >= 0) {
-            headerIdx = i;
-            colMap = {
-                no: noIdx,
-                date: findCol(/發票日期|開立日期|日期|date/i),
-                amount: findCol(/總金額|金額|amount|total/i),
-                store: findCol(/商店店名|賣方名稱|商店名稱|店家|store/i),
-                sellerId: findCol(/商店統編|賣方統編|統編|seller/i),
-                status: findCol(/發票狀態|狀態|status/i),
-                carrier: findCol(/載具名稱|載具/i)
-            };
-            break;
-        }
-    }
-
-    const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
-    for (let i = startRow; i < lines.length; i++) {
-        const cols = parseCsvLine(lines[i]);
-        if (cols.length < 2) continue;
-
-        if (colMap.status >= 0 && /作廢|void/i.test(cols[colMap.status] || '')) {
-            skippedVoid++;
-            continue;
-        }
-
-        let rawNo = colMap.no >= 0 ? (cols[colMap.no] || '') : '';
-        if (!isValidInvoiceNo(rawNo)) {
-            rawNo = cols.find((c) => isValidInvoiceNo(c)) || '';
-        }
-        const invoiceNo = normalizeInvoiceNo(rawNo);
-        if (!isValidInvoiceNo(invoiceNo)) continue;
-
-        let dateStr = colMap.date >= 0 ? normalizeDateString(cols[colMap.date] || '') : '';
-        if (!dateStr) {
-            for (const c of cols) {
-                const d = normalizeDateString(c);
-                if (d) { dateStr = d; break; }
-            }
-        }
-
-        const sellerId = colMap.sellerId >= 0 ? (cols[colMap.sellerId] || '').replace(/\D/g, '').slice(0, 8) : '';
-        const store = colMap.store >= 0 ? (cols[colMap.store] || '') : '';
-        const amount = colMap.amount >= 0 ? parseAmountNumber(cols[colMap.amount] || '') : '';
-        const carrier = colMap.carrier >= 0 ? (cols[colMap.carrier] || '') : '';
-
-        parsed.push({
-            invoiceNo,
-            date: dateStr,
-            sellerId,
-            store,
-            amount,
-            memo: carrier ? `載具：${carrier}` : ''
-        });
-    }
-
-    return { rows: parsed, skippedVoid };
 }
 
 function getSellerMap() {
@@ -256,6 +87,23 @@ async function ensureHtml5Qr() {
     return window.Html5Qrcode;
 }
 
+// 安全解碼 Base64（財政部 QR Code 編碼方式 2）
+function decodeItemName(rawName, encoding) {
+    const text = String(rawName || '').trim();
+    if (!text) return '';
+    if (encoding === '2') {
+        try {
+            const bin = atob(text);
+            const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+            return new TextDecoder('utf-8').decode(bytes).trim();
+        } catch {
+            return text;
+        }
+    }
+    return text;
+}
+
+// 升級版：解析台灣電子發票左側 QR Code（含前 77 碼基本資訊＋第 78 碼後品項明細）
 function parseTaiwanEInvoiceQr(raw) {
     const text = String(raw || '').trim();
     if (!text) return null;
@@ -265,24 +113,59 @@ function parseTaiwanEInvoiceQr(raw) {
     if (qrMatch) {
         const year = Number(qrMatch[3]) + 1911;
         const totalAmount = parseInt(qrMatch[8], 16);
+        const items = [];
+        let totalItemCount = 0;
+
+        // 解析第 78 碼之後的消費明細（格式：:********** : 左側筆數 : 總筆數 : 編碼 : 品名 : 數量 : 單價 ...）
+        if (text.length > 77) {
+            let rest = text.slice(77);
+            if (rest.startsWith(':')) rest = rest.slice(1);
+            const parts = rest.split(':');
+            // parts[0] 自行使用區, parts[1] 本次筆數, parts[2] 總筆數, parts[3] 編碼 (0=Big5, 1=UTF8, 2=Base64)
+            if (parts.length >= 7) {
+                totalItemCount = Number(parts[2]) || 0;
+                const encoding = String(parts[3] || '1').trim();
+                for (let i = 4; i + 2 < parts.length; i += 3) {
+                    const name = decodeItemName(parts[i], encoding);
+                    const qty = Number(parts[i + 1]);
+                    const price = Number(parts[i + 2]);
+                    if (name) {
+                        items.push({
+                            name,
+                            qty: Number.isFinite(qty) && qty > 0 ? qty : 1,
+                            price: Number.isFinite(price) ? price : 0
+                        });
+                    }
+                }
+            }
+        }
+
         return {
             invoiceNo: `${qrMatch[1]}-${qrMatch[2]}`,
             date: Number.isNaN(year) ? '' : `${year}-${qrMatch[4]}-${qrMatch[5]}`,
             amount: Number.isNaN(totalAmount) ? '' : String(totalAmount),
-            sellerId: qrMatch[10]
+            sellerId: qrMatch[10],
+            items,
+            totalItemCount: totalItemCount || items.length
         };
     }
 
     const barMatch = text.toUpperCase().match(/^\d{5}([A-Z]{2})(\d{8})/);
     if (barMatch) {
-        return { invoiceNo: `${barMatch[1]}-${barMatch[2]}`, date: '', amount: '', sellerId: '' };
+        return { invoiceNo: `${barMatch[1]}-${barMatch[2]}`, date: '', amount: '', sellerId: '', items: [], totalItemCount: 0 };
     }
 
     const fallback = text.toUpperCase().match(/([A-Z]{2})(\d{8})/);
     if (fallback) {
-        return { invoiceNo: `${fallback[1]}-${fallback[2]}`, date: '', amount: '', sellerId: '' };
+        return { invoiceNo: `${fallback[1]}-${fallback[2]}`, date: '', amount: '', sellerId: '', items: [], totalItemCount: 0 };
     }
     return null;
+}
+
+function formatItemsPreview(items) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    const head = items.slice(0, 2).map((it) => `${it.name}×${it.qty}`).join('、');
+    return items.length > 2 ? `${head} 等 ${items.length} 項` : head;
 }
 
 function openLiveQrScanner() {
@@ -298,13 +181,13 @@ function openLiveQrScanner() {
         const mask = document.createElement('div');
         mask.style.cssText = 'position:fixed;inset:0;background:#000;z-index:120;display:flex;flex-direction:column;max-width:min(100%, 720px);margin:0 auto;';
         mask.innerHTML = `
-      <div style="padding:calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;background:rgba(11,18,33,0.92);color:#fff;display:flex;justify-content:space-between;align-items:center;">
+      <div style="padding:calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;background:rgba(27,36,48,0.94);color:#fff;display:flex;justify-content:space-between;align-items:center;">
         <span style="font-weight:700;font-size:0.96rem;">單獨框住「左側 QR」或條碼</span>
         <button type="button" id="qrLiveClose" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.3);border-radius:999px;padding:0.3rem 0.8rem;cursor:pointer;font-weight:600;">關閉</button>
       </div>
       <div id="qrLiveReader" style="flex:1;width:100%;overflow:hidden;"></div>
-      <div id="qrLiveHint" style="padding:0.75rem 1rem calc(0.85rem + env(safe-area-inset-bottom));text-align:center;color:#fde047;font-size:0.86rem;background:rgba(11,18,33,0.92);">
-        請拉近只框住左側單一 QR Code，掃描成功將自動儲存
+      <div id="qrLiveHint" style="padding:0.75rem 1rem calc(0.85rem + env(safe-area-inset-bottom));text-align:center;color:#fde047;font-size:0.86rem;background:rgba(27,36,48,0.94);">
+        請拉近只框住左側單一 QR Code，掃描成功將自動解析品項並儲存
       </div>
     `;
         document.body.appendChild(mask);
@@ -375,7 +258,7 @@ function injectInvoiceCommercialStyles() {
     const style = document.createElement('style');
     style.id = 'invCommercialStyles';
     style.textContent = `
-        .inv-commercial-view { background: #f8fafc !important; }
+        .inv-commercial-view { background: #f4f7f6 !important; }
         .inv-top-actions { display: flex; align-items: center; gap: 0.45rem; }
         .inv-top-icon-btn {
             height: 2.2rem; min-width: 2.2rem; padding: 0 0.55rem;
@@ -394,137 +277,138 @@ function injectInvoiceCommercialStyles() {
         }
         .inv-period-bar {
             display: flex; align-items: center; justify-content: space-between;
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.85rem;
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.85rem;
             padding: 0.45rem 0.65rem;
         }
         .inv-period-nav-inner { display: flex; align-items: center; gap: 0.5rem; }
         .inv-period-arrow {
             width: 2rem; height: 2rem; border-radius: 0.5rem;
-            border: 1px solid #e2e8f0; background: #f8fafc; color: #334155;
+            border: 1px solid #e5ebe8; background: #f4f7f6; color: #334155;
             display: grid; place-items: center; cursor: pointer;
         }
-        .inv-period-arrow:hover { background: #f1f5f9; }
-        .inv-period-label { font-size: 1.05rem; font-weight: 700; color: #0f172a; min-width: 7.5rem; text-align: center; }
+        .inv-period-arrow:hover { background: #e8f3ef; color: #1f5c4e; border-color: #c5e2d8; }
+        .inv-period-label { font-size: 1.05rem; font-weight: 700; color: #111827; min-width: 7.5rem; text-align: center; }
         .inv-today-btn {
-            border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
-            border-radius: 0.5rem; padding: 0.3rem 0.65rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+            border: 1px solid #c5e2d8; background: #e8f3ef; color: #1f5c4e;
+            border-radius: 0.5rem; padding: 0.3rem 0.7rem; font-size: 0.82rem; font-weight: 700; cursor: pointer;
         }
-        .inv-today-btn:hover { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+        .inv-today-btn:hover { background: #d6ebe3; }
 
         .inv-kpi-card {
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem;
-            padding: 1.05rem 1rem 0.95rem; text-align: center;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.95rem;
+            padding: 1.1rem 1rem 0.95rem; text-align: center;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
         }
-        .inv-kpi-card .inv-hero-val { color: #2563eb; }
-        .inv-kpi-card .inv-draw-pill { background: #f1f5f9; color: #475569; font-weight: 600; font-size: 0.82rem; }
+        .inv-kpi-card .inv-hero-val { color: #1f5c4e; }
+        .inv-kpi-card .inv-draw-pill { background: #e8f3ef; color: #1f5c4e; font-weight: 700; font-size: 0.82rem; }
 
         .inv-panel {
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem; overflow: hidden;
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.95rem; overflow: hidden;
         }
-        .inv-panel .inv-tabs-bar { padding: 0.15rem 1rem 0; border-bottom: 1px solid #e2e8f0; }
-        .inv-panel .inv-tabs button.active { color: #2563eb; border-bottom-color: #2563eb; }
+        .inv-panel .inv-tabs-bar { padding: 0.15rem 1rem 0; border-bottom: 1px solid #e5ebe8; }
+        .inv-panel .inv-tabs button.active { color: #1f5c4e; border-bottom-color: #1f5c4e; }
         .inv-panel .inv-list-wrap { padding-bottom: 0; }
-        .inv-panel .inv-row { padding: 0.85rem 1rem; border-bottom: 1px solid #f1f5f9; }
+        .inv-panel .inv-row { padding: 0.9rem 1rem; border-bottom: 1px solid #f1f5f4; }
         .inv-panel .inv-row:last-child { border-bottom: none; }
-        .inv-panel .inv-row:hover { background: #f8fafc; }
+        .inv-panel .inv-row:hover { background: #f8fbfa; }
         .inv-panel .inv-avatar {
-            width: 2.65rem; height: 2.65rem; border-radius: 0.7rem;
-            background: #eff6ff; border: 1px solid #dbeafe; color: #2563eb;
+            width: 2.65rem; height: 2.65rem; border-radius: 0.75rem;
+            background: #e8f3ef; border: 1px solid #c5e2d8; color: #1f5c4e;
             display: grid; place-items: center;
         }
         .inv-panel .inv-dot { display: none; }
+        .inv-row-items-preview {
+            margin-top: 0.25rem;
+            font-size: 0.8rem;
+            color: #1f5c4e;
+            background: #f0f8f5;
+            display: inline-block;
+            max-width: 100%;
+            padding: 0.12rem 0.48rem;
+            border-radius: 0.35rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
         .inv-search-inline {
-            display: none; background: #ffffff; border: 1px solid #e2e8f0;
-            border-radius: 0.75rem; padding: 0.45rem 0.75rem;
+            display: none; background: #ffffff; border: 1px solid #e5ebe8;
+            border-radius: 0.75rem; padding: 0.48rem 0.75rem;
         }
         .inv-search-inline.open { display: flex; align-items: center; gap: 0.5rem; color: #64748b; }
         .inv-search-inline input {
-            flex: 1; border: none; outline: none; font-size: 0.94rem; background: transparent; color: #0f172a;
+            flex: 1; border: none; outline: none; font-size: 0.94rem; background: transparent; color: #111827;
         }
 
         .inv-form-card {
             width: 100%; max-width: 680px; margin: 0.85rem auto 2rem;
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem; overflow: hidden;
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.95rem; overflow: hidden;
         }
-        .inv-form-card .inv-action-row { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+        .inv-form-card .inv-action-row { background: #f4f7f6; border-bottom: 1px solid #e5ebe8; }
         .inv-form-card .inv-sub-btn {
             display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
-            background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a;
+            background: #ffffff; border: 1px solid #cbd5e1; color: #111827;
         }
         .inv-form-card .inv-sub-btn.primary {
-            background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8;
+            background: #e8f3ef; border-color: #c5e2d8; color: #1f5c4e;
         }
         .inv-save-top-btn {
-            border: none; background: #2563eb; color: #ffffff;
+            border: none; background: #1f5c4e; color: #ffffff;
             border-radius: 0.55rem; padding: 0.42rem 0.95rem;
             font-size: 0.88rem; font-weight: 700; cursor: pointer; font-family: inherit;
         }
+        .inv-save-top-btn:hover { background: #17493d; }
+
+        /* 詳情頁消費品項明細區塊 */
+        .inv-items-section {
+            padding: 0.85rem 0.875rem;
+            border-bottom: 1px solid #e5ebe8;
+            background: #f9fcfb;
+        }
+        .inv-items-head {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 0.55rem;
+        }
+        .inv-items-title { font-size: 0.92rem; font-weight: 700; color: #1f5c4e; }
+        .inv-items-badge {
+            font-size: 0.76rem; font-weight: 600; color: #475569;
+            background: #e8f3ef; padding: 0.12rem 0.5rem; border-radius: 999px;
+        }
+        .inv-items-list {
+            display: flex; flex-direction: column; gap: 0.4rem;
+        }
+        .inv-item-line {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.55rem;
+            padding: 0.5rem 0.65rem; font-size: 0.88rem;
+        }
+        .inv-item-name { flex: 1; min-width: 0; font-weight: 600; color: #111827; word-break: break-word; }
+        .inv-item-meta { color: #64748b; font-size: 0.82rem; white-space: nowrap; }
+        .inv-item-sub { font-weight: 700; color: #1f5c4e; min-width: 3.2rem; text-align: right; white-space: nowrap; }
+        .inv-items-note { margin-top: 0.45rem; font-size: 0.76rem; color: #64748b; }
+
         .inv-mobile-bar {
             background: rgba(255, 255, 255, 0.96);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
-            border-top: 1px solid #e2e8f0;
+            border-top: 1px solid #e5ebe8;
         }
         .inv-mobile-bar .nav-item { color: #64748b; font-weight: 600; gap: 0.2rem; }
-        .inv-mobile-bar .nav-item.primary { color: #2563eb; }
-
-        /* 財政部 CSV 匯入引導彈窗 */
-        .inv-csv-modal {
-            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
-            display: none; align-items: flex-end; justify-content: center; z-index: 130;
-        }
-        .inv-csv-modal.open { display: flex; }
-        .inv-csv-sheet {
-            width: 100%; max-width: 460px; background: #ffffff;
-            border-radius: 1.1rem 1.1rem 0 0; overflow: hidden;
-            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
-        }
-        .inv-csv-head {
-            padding: 0.95rem 1.1rem; border-bottom: 1px solid #e2e8f0;
-            display: flex; align-items: center; justify-content: space-between;
-        }
-        .inv-csv-head h3 { margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a; }
-        .inv-csv-close {
-            border: none; background: #f1f5f9; color: #475569; width: 2rem; height: 2rem;
-            border-radius: 999px; display: grid; place-items: center; cursor: pointer;
-        }
-        .inv-csv-body {
-            padding: 1rem 1.1rem calc(1.25rem + env(safe-area-inset-bottom));
-            display: flex; flex-direction: column; gap: 0.85rem;
-        }
-        .inv-csv-step {
-            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.75rem;
-            padding: 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.55rem;
-        }
-        .inv-csv-step-title { font-size: 0.88rem; font-weight: 700; color: #0f172a; }
-        .inv-csv-step-desc { font-size: 0.8rem; color: #64748b; line-height: 1.45; }
-        .inv-csv-btn {
-            width: 100%; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
-            border-radius: 0.6rem; padding: 0.65rem 0.9rem; font-size: 0.9rem; font-weight: 700;
-            display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
-            cursor: pointer; text-decoration: none; box-sizing: border-box; font-family: inherit;
-        }
-        .inv-csv-btn.primary { background: #2563eb; border-color: #2563eb; color: #ffffff; }
-        .inv-csv-btn.primary:hover { background: #1d4ed8; }
+        .inv-mobile-bar .nav-item.primary { color: #1f5c4e; }
 
         @media (min-width: 768px) {
             .inv-mobile-only { display: none !important; }
             .inv-mobile-bar { display: none !important; }
             .inv-top-icon-btn {
-                border-color: #e2e8f0; background: #f8fafc; color: #334155; padding: 0 0.8rem;
+                border-color: #e5ebe8; background: #f4f7f6; color: #334155; padding: 0 0.85rem;
             }
-            .inv-top-icon-btn:hover { background: #f1f5f9; color: #0f172a; }
+            .inv-top-icon-btn:hover { background: #e8f3ef; color: #1f5c4e; border-color: #c5e2d8; }
             .inv-top-add-desktop {
-                display: inline-flex; background: #2563eb; border-color: #2563eb; color: #ffffff;
+                display: inline-flex; background: #1f5c4e; border-color: #1f5c4e; color: #ffffff;
             }
-            .inv-top-add-desktop:hover { background: #1d4ed8; color: #ffffff; }
+            .inv-top-add-desktop:hover { background: #17493d; border-color: #17493d; color: #ffffff; }
             .inv-top-btn-label { display: inline; }
             .inv-container { padding: 1.5rem 2rem 2.5rem; gap: 1rem; }
-            .inv-csv-modal { align-items: center; padding: 1rem; }
-            .inv-csv-sheet { border-radius: 1rem; }
-            .inv-csv-body { padding-bottom: 1.25rem; }
         }
     `;
     document.head.appendChild(style);
@@ -549,10 +433,6 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
           <div class="aira-topbar-title" id="invTopbarTitle">${escapeHtml(getModuleName('invoice-log', '發票'))}</div>
         </div>
         <div class="inv-top-actions">
-          <button type="button" class="inv-top-icon-btn" id="invTopImport" title="匯入財政部 CSV">
-            ${iconSvg('download', 17)}
-            <span class="inv-top-btn-label">匯入 CSV</span>
-          </button>
           <button type="button" class="inv-top-icon-btn" id="invTopScan" title="掃碼">
             ${iconSvg('scan', 17)}
             <span class="inv-top-btn-label">掃碼</span>
@@ -571,7 +451,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
       <div class="inv-container">
         <div id="invSearchBar" class="inv-search-inline">
           ${iconSvg('search', 17)}
-          <input type="search" id="invSearchInput" placeholder="搜尋發票號碼、店家、統編或備註..." />
+          <input type="search" id="invSearchInput" placeholder="搜尋發票號碼、店家、品項或備註..." />
         </div>
 
         <div class="inv-period-bar">
@@ -619,34 +499,6 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
       </nav>
     </section>
 
-    <div id="invCsvModal" class="inv-csv-modal">
-      <div class="inv-csv-sheet">
-        <div class="inv-csv-head">
-          <h3>財政部電子發票 CSV 快捷匯入</h3>
-          <button type="button" class="inv-csv-close" id="invCsvClose" title="關閉">${iconSvg('x', 18)}</button>
-        </div>
-        <div class="inv-csv-body">
-          <div class="inv-csv-step">
-            <div class="inv-csv-step-title">步驟 1：從財政部平台匯出載具 CSV</div>
-            <div class="inv-csv-step-desc">登入後進入「載具消費發票查詢」選好日期並匯出 CSV（iPhone Safari 下載後會存在「檔案 → 下載項目」）。</div>
-            <a class="inv-csv-btn" href="${MOF_PORTAL_URL}" target="_blank" rel="noopener noreferrer">
-              <span>前往財政部電子發票平台</span>
-              ${iconSvg('arrowUpRight', 16)}
-            </a>
-          </div>
-          <div class="inv-csv-step">
-            <div class="inv-csv-step-title">步驟 2：選取 CSV 直接匯入本機</div>
-            <div class="inv-csv-step-desc">自動支援 Big5 / UTF-8 編碼與 M| / 逗號格式，重複發票與作廢發票會自動略過。</div>
-            <button type="button" class="inv-csv-btn primary" id="invCsvPickBtn">
-              ${iconSvg('download', 17)}
-              <span>選擇 CSV 檔案並匯入</span>
-            </button>
-            <input type="file" id="invCsvFileInput" accept=".csv,.txt,text/csv,text/plain" style="display:none;" />
-          </div>
-        </div>
-      </div>
-    </div>
-
     <section id="invFormView" class="view inv-commercial-view">
       <header class="aira-topbar">
         <button type="button" class="aira-back-btn" id="invCancel">
@@ -662,7 +514,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
           <div class="inv-action-row">
             <button type="button" id="invScanQrBtn" class="inv-sub-btn primary">
               ${iconSvg('scan', 16)}
-              <span>掃描並直接儲存</span>
+              <span>掃描並自動解析明細</span>
             </button>
             <button type="button" id="invSnapPhotoBtn" class="inv-sub-btn">
               ${iconSvg('camera', 16)}
@@ -671,7 +523,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
           </div>
 
           <div class="focus-row">
-            <span style="color:#2563eb;display:grid;place-items:center;">${iconSvg('receipt', 22)}</span>
+            <span style="color:#1f5c4e;display:grid;place-items:center;">${iconSvg('receipt', 22)}</span>
             <input type="text" id="invNumber" class="focus-input inv-input-upper" maxlength="11" placeholder="輸入發票號碼 (例 AB12345678)" />
           </div>
 
@@ -696,6 +548,16 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
           <div class="form-row">
             <label for="invStore">店家 / 備忘</label>
             <input type="text" id="invStore" placeholder="例如：7-ELEVEN 汐止店" />
+          </div>
+
+          <!-- 消費品項明細顯示區（有掃描到明細時自動顯示） -->
+          <div id="invItemsSection" class="inv-items-section" style="display:none;">
+            <div class="inv-items-head">
+              <span class="inv-items-title">消費品項明細</span>
+              <span class="inv-items-badge" id="invItemsCountBadge">0 項</span>
+            </div>
+            <div id="invItemsList" class="inv-items-list"></div>
+            <div id="invItemsNote" class="inv-items-note" style="display:none;"></div>
           </div>
 
           <div class="memo-box">
@@ -723,6 +585,8 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     let editingId = null;
     let currentSellerId = '';
     let currentPhoto = '';
+    let currentItems = [];
+    let currentTotalItemCount = 0;
     let searchQuery = '';
     let highlightId = null;
     let highlightType = '';
@@ -730,6 +594,42 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     function clearHighlight() {
         highlightId = null;
         highlightType = '';
+    }
+
+    function renderFormItems(items = [], totalCount = 0) {
+        const sec = $('invItemsSection');
+        const listEl = $('invItemsList');
+        const badgeEl = $('invItemsCountBadge');
+        const noteEl = $('invItemsNote');
+
+        if (!Array.isArray(items) || items.length === 0) {
+            sec.style.display = 'none';
+            listEl.innerHTML = '';
+            noteEl.style.display = 'none';
+            return;
+        }
+
+        sec.style.display = 'block';
+        badgeEl.textContent = `${items.length} 項`;
+        listEl.innerHTML = items.map((it) => {
+            const qty = Number(it.qty) || 1;
+            const price = Number(it.price) || 0;
+            const sub = Math.round(qty * price);
+            return `
+              <div class="inv-item-line">
+                <span class="inv-item-name">${escapeHtml(it.name)}</span>
+                <span class="inv-item-meta">${qty} × $${price.toLocaleString()}</span>
+                <span class="inv-item-sub">$${sub.toLocaleString()}</span>
+              </div>
+            `;
+        }).join('');
+
+        if (totalCount > items.length) {
+            noteEl.style.display = 'block';
+            noteEl.textContent = `此發票共有 ${totalCount} 項，左側 QR Code 僅收錄前 ${items.length} 項。`;
+        } else {
+            noteEl.style.display = 'none';
+        }
     }
 
     async function findDuplicateInvoice(invoiceNo, excludeId = null) {
@@ -771,12 +671,18 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
         let list = all;
         if (searchQuery.trim()) {
             const q = searchQuery.trim().toLowerCase();
-            list = all.filter((r) =>
-                (r.invoiceNo || '').toLowerCase().includes(q) ||
-                (r.store || '').toLowerCase().includes(q) ||
-                (r.sellerId || '').toLowerCase().includes(q) ||
-                (r.memo || '').toLowerCase().includes(q)
-            );
+            list = all.filter((r) => {
+                const itemsText = Array.isArray(r.items)
+                    ? r.items.map((it) => it.name || '').join(' ').toLowerCase()
+                    : '';
+                return (
+                    (r.invoiceNo || '').toLowerCase().includes(q) ||
+                    (r.store || '').toLowerCase().includes(q) ||
+                    (r.sellerId || '').toLowerCase().includes(q) ||
+                    (r.memo || '').toLowerCase().includes(q) ||
+                    itemsText.includes(q)
+                );
+            });
         } else {
             list = all.filter((r) => {
                 const d = (r.date || '').slice(0, 10).split('-').map(Number);
@@ -797,7 +703,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
         if (list.length === 0) {
             listEl.innerHTML = searchQuery.trim()
                 ? `<div class="empty-state">找不到符合條件的發票紀錄</div>`
-                : `<div class="empty-state">${period.title} 目前沒有發票紀錄<br>點擊「匯入 CSV」、「新增」或「掃碼」開始登錄</div>`;
+                : `<div class="empty-state">${period.title} 目前沒有發票紀錄<br>點擊「掃碼」或「新增」開始登錄</div>`;
             return;
         }
 
@@ -817,6 +723,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
             const amtNum = Number(item.amount);
             const amtText = amtNum ? amtNum.toLocaleString() : '-';
             const isPaper = item.invType === '傳統發票';
+            const itemsPreview = formatItemsPreview(item.items);
 
             row.innerHTML = `
         <div class="inv-avatar-wrap">
@@ -830,6 +737,7 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
           <div class="inv-row-no">
             ${escapeHtml(formattedNo)}${isPaper ? '<span class="inv-paper-tag">紙本</span>' : ''}
           </div>
+          ${itemsPreview ? `<div class="inv-row-items-preview">${escapeHtml(itemsPreview)}</div>` : ''}
         </div>
         <div class="inv-row-amt">${escapeHtml(amtText)}</div>
       `;
@@ -845,6 +753,9 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     function openForm(rec = null) {
         editingId = rec ? rec.id : null;
         currentSellerId = rec ? (rec.sellerId || '') : '';
+        currentItems = rec && Array.isArray(rec.items) ? rec.items : [];
+        currentTotalItemCount = rec ? (Number(rec.totalItemCount) || currentItems.length) : 0;
+
         $('invNumber').value = rec ? normalizeInvoiceNo(rec.invoiceNo || '') : '';
         $('invType').value = rec ? (rec.invType || '電子發票') : '電子發票';
         $('invDate').value = rec && rec.date ? rec.date.slice(0, 10) : toDateStr(new Date());
@@ -856,6 +767,8 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
         $('invPhotoPreview').style.display = currentPhoto ? 'block' : 'none';
         $('invDeleteWrap').style.display = rec ? 'flex' : 'none';
 
+        renderFormItems(currentItems, currentTotalItemCount);
+
         $('invListView').classList.remove('active');
         $('invFormView').classList.add('active');
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -864,91 +777,6 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     function closeForm() {
         $('invFormView').classList.remove('active');
         $('invListView').classList.add('active');
-    }
-
-    async function handleCsvImportFile(file) {
-        if (!file) return;
-        try {
-            const text = await decodeCsvFile(file);
-            const { rows, skippedVoid } = parseMofCsvText(text);
-            if (!rows.length) {
-                alert('檔案中找不到有效的發票號碼，請確認選擇的是財政部電子發票匯出的 CSV 檔。');
-                return;
-            }
-
-            const existing = await getRecordsByModule(MODULE_ID);
-            const existingMap = new Map(existing.map((r) => [normalizeInvoiceNo(r.invoiceNo || ''), r]));
-            const sellerMap = getSellerMap();
-
-            let added = 0;
-            let updated = 0;
-            let skippedDup = 0;
-            let latestDate = '';
-            const baseTs = Date.now();
-
-            for (let i = 0; i < rows.length; i++) {
-                const row = rows[i];
-                const dateVal = row.date || toDateStr(new Date());
-                if (dateVal > latestDate) latestDate = dateVal;
-
-                const storeVal = row.store || (row.sellerId ? (sellerMap[row.sellerId] || `統編：${row.sellerId}`) : '');
-                if (row.sellerId && row.store) saveSellerName(row.sellerId, row.store);
-
-                const oldRec = existingMap.get(row.invoiceNo);
-                if (oldRec) {
-                    const needFixStore = (!oldRec.store || oldRec.store.startsWith('統編：')) && storeVal;
-                    const needFixDate = row.date && oldRec.date !== row.date;
-                    const needFixAmt = !oldRec.amount && row.amount;
-                    if (needFixStore || needFixDate || needFixAmt) {
-                        await saveRecord(MODULE_ID, {
-                            ...oldRec,
-                            date: row.date || oldRec.date,
-                            store: needFixStore ? storeVal : oldRec.store,
-                            amount: needFixAmt ? row.amount : oldRec.amount,
-                            sellerId: oldRec.sellerId || row.sellerId,
-                            updatedAt: new Date().toISOString()
-                        });
-                        updated++;
-                    } else {
-                        skippedDup++;
-                    }
-                    continue;
-                }
-
-                const newRec = {
-                    id: `inv_${baseTs}_${i}`,
-                    invoiceNo: row.invoiceNo,
-                    invType: '電子發票',
-                    date: dateVal,
-                    amount: row.amount,
-                    store: storeVal,
-                    sellerId: row.sellerId,
-                    memo: row.memo,
-                    photo: '',
-                    timestamp: `${dateVal}T00:00`,
-                    updatedAt: new Date().toISOString()
-                };
-                existingMap.set(row.invoiceNo, newRec);
-                await saveRecord(MODULE_ID, newRec);
-                added++;
-            }
-
-            $('invCsvModal').classList.remove('open');
-            if (latestDate) jumpToDatePeriod(latestDate);
-            setFilterTab('all');
-            await refresh();
-
-            const summary = [
-                `匯入完成！`,
-                `・成功新增：${added} 筆`,
-                `・自動校正：${updated} 筆`,
-                `・略過重複：${skippedDup} 筆`
-            ];
-            if (skippedVoid > 0) summary.push(`・略過作廢：${skippedVoid} 筆`);
-            alert(summary.join('\n'));
-        } catch (err) {
-            alert('匯入失敗：' + (err?.message || err));
-        }
     }
 
     async function quickScanAndSave() {
@@ -983,6 +811,8 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
                 amount: res.amount || '',
                 store: storeVal,
                 sellerId,
+                items: res.items || [],
+                totalItemCount: res.totalItemCount || 0,
                 memo: '',
                 photo: '',
                 timestamp: toDateTimeLocal(new Date()),
@@ -1002,18 +832,6 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     $('invNumber').addEventListener('input', (e) => {
         const clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
         e.target.value = clean.length > 2 ? `${clean.slice(0, 2)}-${clean.slice(2)}` : clean;
-    });
-
-    $('invTopImport').addEventListener('click', () => $('invCsvModal').classList.add('open'));
-    $('invCsvClose').addEventListener('click', () => $('invCsvModal').classList.remove('open'));
-    $('invCsvModal').addEventListener('click', (e) => {
-        if (e.target.id === 'invCsvModal') $('invCsvModal').classList.remove('open');
-    });
-    $('invCsvPickBtn').addEventListener('click', () => $('invCsvFileInput').click());
-    $('invCsvFileInput').addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
-        await handleCsvImportFile(file);
-        e.target.value = '';
     });
 
     $('invScanQrBtn').addEventListener('click', quickScanAndSave);
@@ -1066,6 +884,8 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
                 amount: $('invAmount').value.trim(),
                 store: storeVal,
                 sellerId: currentSellerId,
+                items: currentItems,
+                totalItemCount: currentTotalItemCount,
                 memo: $('invMemo').value.trim(),
                 photo: currentPhoto,
                 timestamp: toDateTimeLocal(new Date()),
@@ -1149,7 +969,6 @@ export async function mount(container, { openModuleSwitcher, goHome }) {
     window.addEventListener('app:settings-changed', onSettingsChanged);
 
     await refresh();
-    mountCloudSync(container, { onSynced: refresh });
 
     return () => {
         window.removeEventListener('app:settings-changed', onSettingsChanged);
