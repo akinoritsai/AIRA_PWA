@@ -912,7 +912,45 @@ function injectShellStyles() {
             background: #f8fafc; border-radius: 0.55rem; padding: 0.55rem 0.7rem;
         }
         .aira-qr-hint.warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
-    `;
+        /* 首次進入首頁「一鍵開啟推播」提示窗 */
+        .aira-push-prompt-mask {
+            position: fixed; inset: 0; z-index: 92;
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center;
+            padding: 1rem;
+        }
+        .aira-push-prompt-mask.open { display: flex; }
+        .aira-push-prompt-card {
+            width: 100%; max-width: 340px;
+            background: #ffffff; color: #0f172a;
+            border-radius: 1.2rem; padding: 1.4rem 1.25rem 1.2rem;
+            box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+            text-align: center;
+        }
+        .aira-push-prompt-ico {
+            width: 3.4rem; height: 3.4rem; margin: 0 auto 0.85rem;
+            border-radius: 1rem; background: var(--aira-primary-soft); color: var(--aira-primary);
+            display: grid; place-items: center;
+        }
+        .aira-push-prompt-title { font-size: 1.12rem; font-weight: 800; color: #111827; }
+        .aira-push-prompt-desc {
+            margin-top: 0.45rem; font-size: 0.88rem; color: #64748b; line-height: 1.5;
+        }
+        .aira-push-prompt-actions {
+            margin-top: 1.15rem; display: flex; flex-direction: column; gap: 0.5rem;
+        }
+        .aira-push-prompt-allow {
+            width: 100%; border: none; border-radius: 0.75rem; padding: 0.75rem;
+            background: var(--aira-primary); color: #ffffff;
+            font-size: 0.96rem; font-weight: 700; cursor: pointer; font-family: inherit;
+        }
+        .aira-push-prompt-later {
+            width: 100%; border: none; border-radius: 0.75rem; padding: 0.6rem;
+            background: transparent; color: #64748b;
+            font-size: 0.88rem; font-weight: 600; cursor: pointer; font-family: inherit;
+        }
+        `;
     document.head.appendChild(style);
 }
 
@@ -1414,6 +1452,90 @@ function renderModuleList() {
     moduleList.appendChild(qrCard);
 }
 
+// ===== 首次進首頁一鍵開啟推播 ＋ 已授權背景靜默同步 =====
+const PUSH_PROMPT_DISMISS_KEY = 'aira_push_prompt_later_at';
+let pushPromptCheckedThisSession = false;
+
+async function silentSyncPushSubscription() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+            // 已有訂閱：派發事件讓推播模組或未來後端 API 靜默同步
+            window.dispatchEvent(new CustomEvent('aira:push-subscription-ready', { detail: sub }));
+        }
+    } catch { /* ignore */ }
+}
+
+function showOneTapPushPrompt() {
+    let mask = document.getElementById('airaPushPromptMask');
+    if (!mask) {
+        mask = document.createElement('div');
+        mask.id = 'airaPushPromptMask';
+        mask.className = 'aira-push-prompt-mask';
+        mask.innerHTML = `
+            <div class="aira-push-prompt-card" role="dialog" aria-modal="true" aria-label="開啟推播通知">
+                <div class="aira-push-prompt-ico">${bellSvg(26)}</div>
+                <div class="aira-push-prompt-title">開啟即時推播通知</div>
+                <div class="aira-push-prompt-desc">啟用後可在鎖定畫面即時收到系統提醒與重要訊息，隨時可至「設定」調整。</div>
+                <div class="aira-push-prompt-actions">
+                    <button type="button" class="aira-push-prompt-allow" id="airaPushPromptAllow">立即開啟</button>
+                    <button type="button" class="aira-push-prompt-later" id="airaPushPromptLater">稍後再說</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(mask);
+
+        const close = () => mask.classList.remove('open');
+
+        mask.querySelector('#airaPushPromptLater').addEventListener('click', () => {
+            localStorage.setItem(PUSH_PROMPT_DISMISS_KEY, String(Date.now()));
+            close();
+        });
+
+        mask.querySelector('#airaPushPromptAllow').addEventListener('click', () => {
+            // 必須在點擊事件內同步呼叫 requestPermission，才不會被 iOS Safari 擋掉
+            Notification.requestPermission().then(async (perm) => {
+                close();
+                if (perm === 'granted') {
+                    await silentSyncPushSubscription();
+                    showForegroundPushToast({
+                        title: '推播通知已啟用',
+                        body: '之後登入將自動保持連線，不再重複詢問。'
+                    });
+                    if (currentModuleId === 'home') renderHome();
+                } else if (perm === 'denied') {
+                    localStorage.setItem(PUSH_PROMPT_DISMISS_KEY, String(Date.now()));
+                }
+            }).catch(() => close());
+        });
+    }
+    mask.classList.add('open');
+}
+
+function maybePromptPushOnHome() {
+    if (pushPromptCheckedThisSession) return;
+    pushPromptCheckedThisSession = true;
+
+    if (typeof Notification === 'undefined') return;
+
+    if (Notification.permission === 'granted') {
+        silentSyncPushSubscription();
+        return;
+    }
+
+    if (Notification.permission !== 'default') return;
+
+    // 若使用者曾點「稍後再說」，7 天內不再重複彈出
+    const lastDismiss = Number(localStorage.getItem(PUSH_PROMPT_DISMISS_KEY) || 0);
+    if (Date.now() - lastDismiss < 7 * 24 * 60 * 60 * 1000) return;
+
+    setTimeout(() => {
+        if (currentModuleId === 'home') showOneTapPushPrompt();
+    }, 600);
+}
+
 async function renderHome() {
     cleanupCurrent();
     currentModuleId = 'home';
@@ -1587,6 +1709,7 @@ async function renderHome() {
     if (emptyBtn) emptyBtn.addEventListener('click', () => navigateToModule('module-manager'));
 
     refreshUnreadIndicators();
+    maybePromptPushOnHome();
 }
 
 async function loadModule(modId) {
