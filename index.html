@@ -1441,5 +1441,24 @@
     </div>
 
     <script type="module" src="./core/router.js"></script>
+
+    <!-- 手機掃描 GitHub Pages QR Code 彈窗 -->
+    <div id="qrModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:#fff; border-radius:16px; padding:24px; max-width:320px; width:100%; text-align:center; box-shadow:0 12px 32px rgba(0,0,0,0.2);">
+            <h3 style="margin:0 0 8px; font-size:18px; color:#1f2937;">手機掃描開啟 AIRA_PWA</h3>
+            <p style="margin:0 0 16px; font-size:13px; color:#6b7280;">使用 iPhone 相機掃描後，可加入主畫面</p>
+            <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https://akinoritsai.github.io/AIRA_PWA/"
+                 alt="AIRA_PWA QR Code"
+                 style="width:220px; height:220px; border-radius:12px; border:1px solid #e5e7eb; padding:8px; background:#fff;" />
+            <div style="margin-top:12px; font-size:12px; color:#4b5563; word-break:break-all;">
+                https://akinoritsai.github.io/AIRA_PWA/
+            </div>
+            <button type="button"
+                    onclick="document.getElementById('qrModal').style.display='none'"
+                    style="margin-top:18px; width:100%; padding:10px; border:none; border-radius:10px; background:#2f6f5e; color:#fff; font-size:15px; font-weight:600; cursor:pointer;">
+                關閉
+            </button>
+        </div>
+    </div>
 </body>
 </html>
