@@ -1,6 +1,6 @@
 // modules/travel-log/index.js - 商業精品手帳風旅遊模組入口（三分頁外殼 + 舊資料無損正規化 + 共用樣式）
 import { iconSvg } from '../../core/icons.js';
-import { getModuleName } from '../../core/settings.js';
+import { getModuleName } from '../../core/settings/settings.js';
 import {
     getRecordsByModule,
     saveRecord,

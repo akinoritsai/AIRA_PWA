@@ -81,12 +81,12 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="core\auth.js" />
-    <Content Include="core\camera.js" />
+    <Content Include="core\media\camera.js" />
     <Content Include="core\config.js" />
     <Content Include="core\i18n.js" />
     <Content Include="core\icons.js" />
     <Content Include="core\router.js" />
-    <Content Include="core\settings.js" />
+    <Content Include="core\settings\settings.js" />
     <Content Include="core\storage.js" />
     <Content Include="Global.asax" />
     <Content Include="icons\AIRA_PWA.jpeg" />
@@ -113,6 +113,7 @@
       <DependentUpon>Global.asax</DependentUpon>
     </Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <None Include="serviceworker-version.json" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="manifest.json" />
@@ -176,4 +177,7 @@
     </PropertyGroup>
     <Error Condition="!Exists('packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\build\net46\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.props')" Text="$([System.String]::Format('$(ErrorText)', 'packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\build\net46\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.props'))" />
   </Target>
+  <PropertyGroup>
+    <PreBuildEvent>powershell -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)update-sw-version.ps1" -ProjectDir "$(ProjectDir)."</PreBuildEvent>
+  </PropertyGroup>
 </Project>

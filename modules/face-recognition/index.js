@@ -1,6 +1,6 @@
 // modules/face-recognition/index.js - 人臉辨識模組入口（三分頁外殼：辨識 / 名單 / 紀錄）
 import { iconSvg } from '../../core/icons.js';
-import { getModuleName } from '../../core/settings.js';
+import { getModuleName } from '../../core/settings/settings.js';
 import { getRecordsByModule, saveRecord, deleteRecord } from '../../core/storage.js';
 import { ensureEngine, getEngineInfo } from './engine.js';
 import { mountDirectory } from './directory.js';

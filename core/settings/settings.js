@@ -1,6 +1,6 @@
-// core/settings.js - 統一設定中心（字體滑桿 / 語系 / 模組開關與改名 / 品牌識別 / 驗證預留）
-import { MODULES } from './config.js';
-import { setLanguage, t } from './i18n.js';
+// core/settings/settings.js - 統一設定中心（字體滑桿 / 語系 / 模組開關與改名 / 品牌識別 / 驗證預留）
+import { MODULES } from '../config.js';
+import { setLanguage, t } from '../i18n.js';
 
 export const SETTINGS_STORAGE_KEY = 'aira_pwa_settings_v1';
 const LEGACY_STORAGE_KEYS = ['AIRA_PWA_settings_v1', 'yhc_pwa_settings_v1'];

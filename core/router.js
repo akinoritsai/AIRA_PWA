@@ -7,7 +7,7 @@ import {
     getIconUrl,
     isModuleEnabled,
     getEnabledFeatureModules
-} from './settings.js';
+} from './settings/settings.js';
 import { t } from './i18n.js';
 import { iconSvg } from './icons.js';
 import { mount as mountTravelLog } from '../modules/travel-log/index.js';

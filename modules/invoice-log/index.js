@@ -1,7 +1,7 @@
 // modules/invoice-log/index.js - 商業級發票管理模組（含財政部 CSV 快捷匯入與 Gmail 雲端同步）
 import { mountCloudSync } from './cloud-sync.js';
-import { openCamera } from '../../core/camera.js';
-import { getModuleName } from '../../core/settings.js';
+import { openCamera } from '../../core/media/camera.js';
+import { getModuleName } from '../../core/settings/settings.js';
 import { iconSvg } from '../../core/icons.js';
 import {
     getRecordsByModule,

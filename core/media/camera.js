@@ -1,4 +1,4 @@
-// core/camera.js - 共用拍照、可調框選、位置鎖定、時間浮水印模組
+// core/media/camera.js - 共用拍照、可調框選、位置鎖定、時間浮水印模組
 export function openCamera({ boxEnabled = true } = {}) {
     return new Promise((resolve) => {
         let modal = document.getElementById('sharedCamModal');

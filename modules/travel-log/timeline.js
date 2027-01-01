@@ -1,6 +1,6 @@
 // modules/travel-log/timeline.js - 【足跡】摘要卡、雜誌感時間軸、大圖檢視、原生相機記事表單
 import { iconSvg } from '../../core/icons.js';
-import { openMediaPicker, savePhotosToDevice } from '../../core/media.js';
+import { openMediaPicker, savePhotosToDevice } from '../../core/media/media.js';
 
 const BATCH_SIZE = 15;
 const LOG_CATEGORIES = ['景點', '美食', '交通', '住宿', '散步', '其他'];

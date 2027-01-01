@@ -1,6 +1,6 @@
 // modules/face-recognition/directory.js - 【人員名單】多角度人臉特徵建檔（鏡頭引導 + 相簿匯入）與 JSON 備份
 import { iconSvg } from '../../core/icons.js';
-import { openMediaPicker } from '../../core/media.js';
+import { openMediaPicker } from '../../core/media/media.js';
 import { detectFace, cropFaceThumbnail, extractSampleFromDataUrl } from './engine.js';
 
 const POSE_SLOTS = ['正面平視', '微向左轉', '微向右轉', '戴眼鏡 / 補充 1', '補充 2'];

@@ -1,6 +1,6 @@
 // modules/travel-log/recap.js - 【回顧】多日勾選、雙版面雜誌預覽、序言自動生成、AI素材複製、Canvas 高解析直式長圖匯出
 import { iconSvg } from '../../core/icons.js';
-import { savePhotosToDevice } from '../../core/media.js';
+import { savePhotosToDevice } from '../../core/media/media.js';
 
 const THEMES = {
     sanpo: {

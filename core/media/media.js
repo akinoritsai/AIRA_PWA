@@ -1,5 +1,5 @@
 // core/media.js - 全站共用原生媒體引擎（iOS 動作選單、原生相機／多選相簿、等比壓縮、存入手機相簿）
-import { iconSvg } from './icons.js';
+import { iconSvg } from '../icons.js';
 
 function injectMediaStyles() {
     if (document.getElementById('airaCoreMediaStyles')) return;
