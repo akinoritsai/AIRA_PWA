@@ -1,4 +1,4 @@
-// core/media/media.js - 全站共用媒體引擎（動作選單、拍照／相簿選擇、等比壓縮、分享與儲存）
+// core/media/media.js - 全站共用媒體引擎（動作選單、拍照／相簿選擇、等比壓縮、先預覽再分享）
 import { iconSvg } from '../icons.js';
 
 function injectMediaStyles() {
@@ -20,7 +20,8 @@ function injectMediaStyles() {
             box-sizing: border-box;
             animation: airaMediaFadeIn 0.16s ease-out;
         }
-        .aira-sheet-mask *, .aira-sheet-mask *::before, .aira-sheet-mask *::after {
+        .aira-sheet-mask *, .aira-sheet-mask *::before, .aira-sheet-mask *::after,
+        .aira-preview-mask *, .aira-preview-mask *::before, .aira-preview-mask *::after {
             box-sizing: border-box;
         }
         @keyframes airaMediaFadeIn {
@@ -104,6 +105,100 @@ function injectMediaStyles() {
             font-weight: 600;
             box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
         }
+
+        /* 分享前大圖預覽視窗（支援長圖上下滑動） */
+        .aira-preview-mask {
+            position: fixed;
+            inset: 0;
+            z-index: 1500;
+            background: rgba(15, 23, 42, 0.92);
+            display: flex;
+            flex-direction: column;
+            animation: airaMediaFadeIn 0.16s ease-out;
+        }
+        .aira-preview-top {
+            padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            color: #ffffff;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            flex-shrink: 0;
+        }
+        .aira-preview-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .aira-preview-close {
+            width: 2.2rem;
+            height: 2.2rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .aira-preview-body {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .aira-preview-body img {
+            width: 100%;
+            max-width: 520px;
+            height: auto;
+            border-radius: 0.75rem;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+            display: block;
+        }
+        .aira-preview-hint {
+            margin-top: 0.75rem;
+            font-size: 0.78rem;
+            color: #cbd5e1;
+            text-align: center;
+        }
+        .aira-preview-foot {
+            padding: 0.8rem 1rem calc(0.9rem + env(safe-area-inset-bottom));
+            background: rgba(15, 23, 42, 0.96);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            justify-content: center;
+            gap: 0.65rem;
+            flex-shrink: 0;
+        }
+        .aira-preview-btn {
+            flex: 1;
+            max-width: 240px;
+            border: none;
+            border-radius: 0.75rem;
+            padding: 0.78rem 1rem;
+            font-size: 0.95rem;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+        }
+        .aira-preview-btn.cancel {
+            background: rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            max-width: 120px;
+        }
+        .aira-preview-btn.share {
+            background: #1f5c4e;
+            color: #ffffff;
+        }
     `;
     document.head.appendChild(style);
 }
@@ -155,7 +250,6 @@ export function dataUrlToFile(dataUrl, filename) {
 
 /**
  * 彈出動作選單：拍照 / 從相簿選擇 / 取消
- * 回傳 Promise<{ photos: string[], cancelled: boolean }>
  */
 export function openMediaPicker({
     multiple = true,
@@ -246,7 +340,6 @@ export function openMediaPicker({
             </div>
         `;
 
-        // 點選外部背景取消
         mask.addEventListener('click', (e) => {
             if (e.target === mask) finish({ photos: [], cancelled: true });
         });
@@ -254,7 +347,6 @@ export function openMediaPicker({
             finish({ photos: [], cancelled: true });
         });
 
-        // 必須在點擊事件同步觸發 input.click()，才能通過 iOS Safari 安全限制
         const triggerNativeInput = (inputEl) => {
             mask.style.display = 'none';
             const onFocusReturn = () => {
@@ -275,14 +367,7 @@ export function openMediaPicker({
     });
 }
 
-/**
- * 分享或儲存圖片至裝置（優先使用 Web Share API 系統分享，桌機端自動降級為下載）
- * items: Array<{ dataUrl: string, filename: string }>
- */
-export async function savePhotosToDevice(items = [], { shareTitle } = {}) {
-    const valid = items.filter((it) => it && it.dataUrl);
-    if (!valid.length) return false;
-
+async function performShareOrDownload(valid, shareTitle) {
     const files = valid.map((it, i) => dataUrlToFile(it.dataUrl, it.filename || `AIRA_${Date.now()}_${i + 1}.jpg`));
 
     if (navigator.canShare && navigator.canShare({ files })) {
@@ -307,4 +392,59 @@ export async function savePhotosToDevice(items = [], { shareTitle } = {}) {
         if (valid.length > 1) await new Promise((r) => setTimeout(r, 260));
     }
     return true;
+}
+
+function openImagePreviewModal(item, shareTitle) {
+    injectMediaStyles();
+    return new Promise((resolve) => {
+        const mask = document.createElement('div');
+        mask.className = 'aira-preview-mask';
+        mask.innerHTML = `
+            <div class="aira-preview-top">
+                <div class="aira-preview-title">${shareTitle || '圖片預覽'}</div>
+                <button type="button" class="aira-preview-close" aria-label="關閉">${iconSvg('x', 18)}</button>
+            </div>
+            <div class="aira-preview-body">
+                <img src="${item.dataUrl}" alt="分享圖片預覽" />
+                <div class="aira-preview-hint">可上下滑動檢視完整內容，或長按圖片直接存入手機</div>
+            </div>
+            <div class="aira-preview-foot">
+                <button type="button" class="aira-preview-btn cancel">關閉</button>
+                <button type="button" class="aira-preview-btn share">分享 / 存相簿</button>
+            </div>
+        `;
+
+        const close = (result) => {
+            mask.remove();
+            resolve(result);
+        };
+
+        mask.querySelector('.aira-preview-close').addEventListener('click', () => close(false));
+        mask.querySelector('.aira-preview-btn.cancel').addEventListener('click', () => close(false));
+        mask.querySelector('.aira-preview-btn.share').addEventListener('click', async () => {
+            const ok = await performShareOrDownload([item], shareTitle);
+            if (ok) close(true);
+        });
+
+        document.body.appendChild(mask);
+    });
+}
+
+/**
+ * 分享或儲存圖片至裝置
+ * 單張合成圖卡／長圖（.png）會先跳出大圖預覽視窗，確認後再分享
+ */
+export async function savePhotosToDevice(items = [], { shareTitle, preview } = {}) {
+    const valid = items.filter((it) => it && it.dataUrl);
+    if (!valid.length) return false;
+
+    const shouldPreview = preview !== false
+        && valid.length === 1
+        && String(valid[0].filename || '').toLowerCase().endsWith('.png');
+
+    if (shouldPreview) {
+        return openImagePreviewModal(valid[0], shareTitle);
+    }
+
+    return performShareOrDownload(valid, shareTitle);
 }
