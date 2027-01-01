@@ -1,1684 +1,1051 @@
-// modules/travel-log/trips.js - 【行程】彈性摺疊站點、動態欄位、通用旅費均攤、行程內裝備、範本靈感庫、JSON/.ics/分享
+// modules/travel-log/timeline.js - 【足跡】摘要卡、雜誌感時間軸、大圖檢視、原生相機記事表單
 import { iconSvg } from '../../core/icons.js';
-import { TRIP_TEMPLATES, GEAR_PACKS } from './templates.js';
+import { openMediaPicker, savePhotosToDevice } from '../../core/media/media.js';
 
-const QUICK_TRANSPORTS = ['台鐵', '捷運', '高鐵', '公車', '步行', '開車'];
+const BATCH_SIZE = 15;
+const LOG_CATEGORIES = ['景點', '美食', '交通', '住宿', '散步', '其他'];
 
-const STOP_NOTE_PLACEHOLDERS = {
-    transport: '例如：第 2 月台上車、預留轉乘 10 分鐘...',
-    spot: '例如：拍照角度、步道特色、開放時間...',
-    food: '例如：必點招牌菜、訂位編號、公休日...',
-    stay: '例如：15:00 入住、寄放行李、訂房代號...',
-    free: '例如：隨興散步、採買伴手禮或彈性備案...'
-};
-
-function injectTripsStyles() {
-    if (document.getElementById('tlTripsStyles')) return;
-    const style = document.createElement('style');
-    style.id = 'tlTripsStyles';
-    style.textContent = `
-        .tl-trips-toolbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-        .tl-trips-actions {
-            display: flex;
-            align-items: center;
-            gap: 0.45rem;
-            flex-wrap: wrap;
-        }
-        .tl-trip-list {
-            display: flex;
-            flex-direction: column;
-            gap: 0.9rem;
-        }
-        .tl-trip-card {
-            background: var(--tl-card);
-            border: 1px solid var(--tl-line);
-            border-radius: 1rem;
-            overflow: hidden;
-            box-shadow: 0 2px 10px rgba(28, 25, 23, 0.035);
-            transition: border-color 0.16s, box-shadow 0.16s;
-        }
-        .tl-trip-card.is-focus {
-            border-color: var(--tl-accent);
-            box-shadow: 0 0 0 2px rgba(42, 92, 78, 0.14);
-        }
-        .tl-trip-head {
-            padding: 1rem 1.05rem;
-            cursor: pointer;
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 0.75rem;
-            background: var(--tl-card);
-            transition: background 0.14s;
-        }
-        .tl-trip-head:hover { background: #fbfaf7; }
-        .tl-trip-head-main {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 0.3rem;
-        }
-        .tl-trip-date {
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: var(--tl-accent);
-            letter-spacing: 0.03em;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-        }
-        .tl-trip-title {
-            font-family: var(--tl-serif);
-            font-size: 1.06rem;
-            font-weight: 700;
-            color: var(--tl-ink);
-            line-height: 1.38;
-            word-break: break-word;
-        }
-        .tl-trip-sub {
-            font-size: 0.8rem;
-            color: var(--tl-muted);
-            line-height: 1.45;
-        }
-        .tl-trip-badges {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.35rem;
-            margin-top: 0.2rem;
-        }
-        .tl-trip-chev {
-            color: var(--tl-muted);
-            flex-shrink: 0;
-            margin-top: 0.2rem;
-            transition: transform 0.18s;
-        }
-        .tl-trip-card.expanded .tl-trip-chev { transform: rotate(180deg); }
-
-        .tl-trip-body {
-            display: none;
-            border-top: 1px solid var(--tl-line-soft);
-            padding: 0.9rem 1.05rem 1.05rem;
-            background: #fcfbf9;
-            flex-direction: column;
-            gap: 0.85rem;
-        }
-        .tl-trip-card.expanded .tl-trip-body { display: flex; }
-
-        .tl-trip-action-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
-        }
-
-        .tl-cost-strip {
-            background: var(--tl-card);
-            border: 1px solid var(--tl-line);
-            border-radius: 0.8rem;
-            padding: 0.72rem 0.85rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.45rem;
-        }
-        .tl-cost-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-            font-size: 0.86rem;
-        }
-        .tl-cost-total {
-            font-weight: 800;
-            color: var(--tl-amber);
-            font-variant-numeric: tabular-nums;
-        }
-        .tl-cost-split {
-            font-size: 0.8rem;
-            color: var(--tl-ink-soft);
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-        }
-        .tl-cost-cats {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.35rem;
-        }
-
-        .tl-trip-note {
-            background: var(--tl-amber-soft);
-            border: 1px solid #eedbb9;
-            color: #6b4b1e;
-            border-radius: 0.75rem;
-            padding: 0.65rem 0.8rem;
-            font-size: 0.83rem;
-            line-height: 1.55;
-        }
-
-        /* 卡片內時間軸站點列表 */
-        .tl-stop-timeline {
-            display: flex;
-            flex-direction: column;
-            gap: 0.55rem;
-        }
-        .tl-stop-card {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.65rem;
-            background: var(--tl-card);
-            border: 1px solid var(--tl-line);
-            border-radius: 0.8rem;
-            padding: 0.7rem 0.78rem;
-        }
-        .tl-stop-card.is-done {
-            background: var(--tl-accent-soft);
-            border-color: #cde0d8;
-        }
-        .tl-stop-check {
-            border: none;
-            background: transparent;
-            color: var(--tl-muted);
-            padding: 0.1rem;
-            cursor: pointer;
-            flex-shrink: 0;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .tl-stop-card.is-done .tl-stop-check { color: var(--tl-accent); }
-        .tl-stop-content {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 0.25rem;
-        }
-        .tl-stop-head-line {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 0.38rem;
-            font-size: 0.92rem;
-            font-weight: 700;
-            color: var(--tl-ink);
-        }
-        .tl-stop-time {
-            font-size: 0.82rem;
-            font-weight: 700;
-            color: var(--tl-accent);
-            font-variant-numeric: tabular-nums;
-        }
-        .tl-stop-card.is-done .tl-stop-name {
-            text-decoration: line-through;
-            color: var(--tl-muted);
-        }
-        .tl-stop-transport-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.3rem;
-            align-self: flex-start;
-            background: #eff6ff;
-            border: 1px solid #dbeafe;
-            color: #1e40af;
-            border-radius: 0.45rem;
-            padding: 0.18rem 0.5rem;
-            font-size: 0.77rem;
-            font-weight: 600;
-        }
-        .tl-stop-desc {
-            font-size: 0.81rem;
-            color: var(--tl-ink-soft);
-            line-height: 1.48;
-            word-break: break-word;
-        }
-        .tl-stop-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.3rem;
-            margin-top: 0.1rem;
-        }
-
-        /* 編輯器：摺疊單行站點卡片 */
-        .tl-ed-stop {
-            background: var(--tl-card);
-            border: 1px solid var(--tl-line);
-            border-radius: 0.85rem;
-            overflow: hidden;
-            width: 100%;
-            max-width: 100%;
-            min-width: 0;
-        }
-        .tl-ed-stop.open {
-            border-color: var(--tl-accent);
-            box-shadow: 0 4px 14px rgba(42, 92, 78, 0.08);
-        }
-        .tl-ed-stop-row {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.72rem 0.8rem;
-            cursor: pointer;
-            background: var(--tl-card);
-            min-width: 0;
-        }
-        .tl-ed-stop-row:hover { background: var(--tl-paper); }
-        .tl-ed-stop-idx {
-            width: 1.5rem;
-            height: 1.5rem;
-            border-radius: 999px;
-            background: var(--tl-paper);
-            border: 1px solid var(--tl-line);
-            color: var(--tl-muted);
-            font-size: 0.74rem;
-            font-weight: 700;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .tl-ed-stop.open .tl-ed-stop-idx {
-            background: var(--tl-accent);
-            border-color: var(--tl-accent);
-            color: #ffffff;
-        }
-        .tl-ed-stop-summary {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            align-items: center;
-            gap: 0.42rem;
-            overflow: hidden;
-        }
-        .tl-ed-stop-time {
-            font-size: 0.8rem;
-            font-weight: 700;
-            color: var(--tl-accent);
-            font-variant-numeric: tabular-nums;
-            flex-shrink: 0;
-        }
-        .tl-ed-stop-title {
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: var(--tl-ink);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .tl-ed-stop-title.empty { color: var(--tl-muted); font-style: italic; }
-        .tl-ed-stop-body {
-            display: none;
-            border-top: 1px solid var(--tl-line-soft);
-            padding: 0.85rem;
-            background: #fcfbf9;
-            flex-direction: column;
-            gap: 0.72rem;
-        }
-        .tl-ed-stop.open .tl-ed-stop-body { display: flex; }
-
-        .tl-type-bar {
-            display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 0.3rem;
-        }
-        .tl-type-opt {
-            border: 1px solid var(--tl-line);
-            background: var(--tl-card);
-            color: var(--tl-ink-soft);
-            border-radius: 0.6rem;
-            padding: 0.45rem 0.2rem;
-            font-size: 0.74rem;
-            font-weight: 600;
-            font-family: inherit;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.2rem;
-            cursor: pointer;
-        }
-        .tl-type-opt.active {
-            background: var(--tl-accent-soft);
-            border-color: var(--tl-accent);
-            color: var(--tl-accent);
-            font-weight: 700;
-        }
-        .tl-chip-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.32rem;
-        }
-        .tl-chip {
-            border: 1px solid var(--tl-line);
-            background: var(--tl-card);
-            color: var(--tl-ink-soft);
-            border-radius: 999px;
-            padding: 0.22rem 0.6rem;
-            font-size: 0.76rem;
-            font-weight: 600;
-            font-family: inherit;
-            cursor: pointer;
-        }
-        .tl-chip:hover { border-color: var(--tl-accent); color: var(--tl-accent); }
-        .tl-ed-stop-foot {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.4rem;
-            flex-wrap: wrap;
-            padding-top: 0.6rem;
-            border-top: 1px dashed var(--tl-line);
-        }
-
-        /* 同行人數步進器 */
-        .tl-stepper {
-            display: inline-flex;
-            align-items: center;
-            border: 1px solid var(--tl-line);
-            border-radius: 0.65rem;
-            background: var(--tl-paper);
-            overflow: hidden;
-            height: 2.75rem;
-        }
-        .tl-stepper button {
-            width: 2.4rem;
-            height: 100%;
-            border: none;
-            background: transparent;
-            color: var(--tl-ink);
-            font-size: 1.05rem;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .tl-stepper button:hover { background: var(--tl-line-soft); }
-        .tl-stepper input {
-            width: 3rem;
-            border: none;
-            background: transparent;
-            text-align: center;
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: var(--tl-ink);
-            outline: none;
-            font-variant-numeric: tabular-nums;
-        }
-
-        /* 範本靈感卡片與裝備項目 */
-        .tl-tpl-card {
-            background: var(--tl-paper);
-            border: 1px solid var(--tl-line);
-            border-radius: 0.9rem;
-            padding: 0.9rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.55rem;
-        }
-        .tl-tpl-head {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 0.6rem;
-        }
-        .tl-tpl-ico {
-            width: 2.35rem;
-            height: 2.35rem;
-            border-radius: 0.7rem;
-            background: var(--tl-accent-soft);
-            color: var(--tl-accent);
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .tl-gear-item {
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            padding: 0.5rem 0.25rem;
-            border-bottom: 1px solid var(--tl-line-soft);
-            font-size: 0.88rem;
-        }
-        .tl-gear-item label {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            cursor: pointer;
-        }
-        .tl-gear-item input[type="checkbox"] {
-            width: 1.1rem;
-            height: 1.1rem;
-            accent-color: var(--tl-accent);
-            flex-shrink: 0;
-        }
-        .tl-gear-item.checked span {
-            text-decoration: line-through;
-            color: var(--tl-muted);
-        }
-    `;
-    document.head.appendChild(style);
+function detectLocationText() {
+    return new Promise((resolve) => {
+        if (!navigator.geolocation) return resolve('');
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                const { latitude, longitude } = pos.coords;
+                const coordStr = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+                if (!navigator.onLine) return resolve(`GPS ${coordStr}`);
+                try {
+                    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=zh-TW`;
+                    const res = await fetch(url);
+                    if (!res.ok) return resolve(`GPS ${coordStr}`);
+                    const data = await res.json();
+                    const a = data.address || {};
+                    const parts = [a.city || a.county, a.suburb || a.town || a.city_district, a.road || a.attraction].filter(Boolean);
+                    resolve(parts.length ? parts.join(' ') : `GPS ${coordStr}`);
+                } catch {
+                    resolve(`GPS ${coordStr}`);
+                }
+            },
+            () => resolve(''),
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+        );
+    });
 }
 
-function escapeIcsText(s) {
-    return String(s || '')
-        .replace(/\\/g, '\\\\')
-        .replace(/;/g, '\\;')
-        .replace(/,/g, '\\,')
-        .replace(/\r?\n/g, '\\n');
-}
-
-export async function mountTrips(stageEl, shared, opts = {}) {
-    injectTripsStyles();
-
+export async function mountTimeline(stageEl, shared, opts = {}) {
     const {
-        STOP_TYPES,
-        COST_CATEGORIES,
         getState,
+        reloadData,
+        getStorageStatus,
         showToast,
-        savePlan,
-        deletePlan,
-        openQuickLog,
+        saveLog,
+        deleteLog,
+        deleteLogs,
+        markLogsSaved,
+        switchTab,
+        COST_CATEGORIES,
         utils
     } = shared;
     const {
         pad,
         esc,
         toDateStr,
+        toDateTimeLocal,
         formatDayHeader,
         formatMoney,
         parseNonNegInt,
         getRecordPhotos,
-        getStopMeta,
-        normalizePlan,
         calcPlanCosts
     } = utils;
 
-    let expandedPlanIds = new Set();
-    let activeOverlayEl = null;
+    let filterMode = opts.filterMode || 'month'; // 'month' | 'day'
+    let selectedDate = opts.date ? new Date(`${opts.date}T00:00:00`) : new Date();
+    let viewDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+    let searchOpen = false;
+    let searchQuery = '';
+    let batchMode = false;
+    let selectedIds = new Set();
+    let currentVisibleIds = [];
 
-    if (opts.focusPlanId) {
-        expandedPlanIds.add(opts.focusPlanId);
-    }
+    // 表單與彈窗引用（掛載於 stageEl 內，切換分頁時會自動清除）
+    let activeModalEl = null;
 
     stageEl.innerHTML = `
-        <div class="tl-trips-toolbar">
-            <div class="tl-trips-actions">
-                <button type="button" class="tl-btn primary" id="tlTripNew">
-                    ${iconSvg('plus', 16)}
-                    <span>新增行程</span>
-                </button>
-                <button type="button" class="tl-btn soft" id="tlTripTemplates">
-                    ${iconSvg('sparkles', 15)}
-                    <span>範本靈感庫</span>
-                </button>
+        <div id="tlLowStorage" class="tl-alert-bar">
+            <span id="tlLowStorageMsg">本機空間即將用盡</span>
+            <button type="button" class="tl-btn danger sm" id="tlLowCleanBtn">整理照片</button>
+        </div>
+
+        <section class="tl-summary-card" aria-label="足跡摘要">
+            <div class="tl-summary-top">
+                <div class="tl-summary-heading" id="tlSumTitle">本月足跡摘要</div>
+                <div class="tl-summary-period" id="tlSumPeriod"></div>
             </div>
-            <div class="tl-trips-actions">
-                <button type="button" class="tl-btn sm" id="tlTripImport">
-                    ${iconSvg('upload', 14)}
-                    <span>匯入 JSON</span>
+            <div class="tl-kpi-row">
+                <div class="tl-kpi-box">
+                    <div class="tl-kpi-label">出旅天數</div>
+                    <div class="tl-kpi-val accent" id="tlKpiDays">0 天</div>
+                </div>
+                <div class="tl-kpi-box">
+                    <div class="tl-kpi-label">造訪地點</div>
+                    <div class="tl-kpi-val" id="tlKpiPlaces">0 處</div>
+                </div>
+                <div class="tl-kpi-box">
+                    <div class="tl-kpi-label">總花費</div>
+                    <div class="tl-kpi-val amber" id="tlKpiCost">NT$ 0</div>
+                </div>
+            </div>
+            <div class="tl-summary-foot">
+                <span class="tl-storage-note" id="tlStorageNote">
+                    ${iconSvg('database', 14)}
+                    <span>計算空間中...</span>
+                </span>
+                <div class="tl-summary-btns">
+                    <button type="button" class="tl-btn sm" id="tlBtnOrganize">
+                        ${iconSvg('layers', 14)}
+                        <span>整理</span>
+                    </button>
+                    <button type="button" class="tl-btn soft sm" id="tlBtnExportPhotos">
+                        ${iconSvg('download', 14)}
+                        <span>匯出照片</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <div class="tl-filter-bar">
+            <div class="tl-scope-pills" role="group" aria-label="時間範圍">
+                <button type="button" class="tl-scope-pill active" data-scope="month">本月</button>
+                <button type="button" class="tl-scope-pill" data-scope="day">單日</button>
+            </div>
+            <div class="tl-date-stepper">
+                <button type="button" class="tl-step-btn" id="tlStepPrev" aria-label="上一個區間">${iconSvg('chevronLeft', 16)}</button>
+                <button type="button" class="tl-step-label" id="tlOpenCalBtn" title="選擇日期">
+                    ${iconSvg('calendar', 14)}
+                    <span id="tlStepLabelText"></span>
                 </button>
-                <button type="button" class="tl-btn sm" id="tlTripExport">
-                    ${iconSvg('download', 14)}
-                    <span>匯出 JSON</span>
-                </button>
-                <input type="file" id="tlTripFileInput" accept="application/json,.json" style="display:none;" />
+                <button type="button" class="tl-step-btn" id="tlStepNext" aria-label="下一個區間">${iconSvg('chevronRight', 16)}</button>
+            </div>
+            <button type="button" class="tl-icon-btn" id="tlToggleSearch" title="搜尋足跡" aria-label="搜尋足跡">
+                ${iconSvg('search', 16)}
+            </button>
+        </div>
+
+        <div class="tl-search-box" id="tlSearchBox">
+            ${iconSvg('search', 16)}
+            <input type="search" id="tlSearchInput" placeholder="搜尋地點、標題、旅程或心得..." />
+            <button type="button" class="tl-step-btn" id="tlClearSearch" aria-label="清除搜尋">${iconSvg('x', 15)}</button>
+        </div>
+
+        <div class="tl-batch-bar" id="tlBatchBar">
+            <span id="tlBatchInfo">已選 0 筆</span>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                <button type="button" class="tl-btn sm" id="tlBatchAll">全選</button>
+                <button type="button" class="tl-btn soft sm" id="tlBatchSave">存相簿</button>
+                <button type="button" class="tl-btn danger sm" id="tlBatchDel">刪除</button>
+                <button type="button" class="tl-btn sm" id="tlBatchDone">完成</button>
             </div>
         </div>
-        <div id="tlTripListHost" class="tl-trip-list"></div>
+
+        <div id="tlFeedHost" style="display:flex;flex-direction:column;gap:1.15rem;"></div>
+
+        <button type="button" class="tl-fab" id="tlFabAdd" aria-label="新增記事">
+            ${iconSvg('plus', 18)}
+            <span>記一筆</span>
+        </button>
     `;
 
     const $ = (id) => stageEl.querySelector(`#${id}`);
 
-    function closeOverlay() {
-        if (activeOverlayEl) {
-            activeOverlayEl.remove();
-            activeOverlayEl = null;
+    function closeActiveModal() {
+        if (activeModalEl) {
+            activeModalEl.remove();
+            activeModalEl = null;
         }
     }
 
-    // ===== 文字分享與 .ics 行事曆匯出 =====
-    function buildShareText(plan) {
-        const cost = calcPlanCosts(plan);
-        const lines = [
-            `【${formatDayHeader(plan.date)}】`,
-            `${plan.title || '未命名行程'}`
-        ];
-        if (plan.routeInfo) lines.push(`路線：${plan.routeInfo}`);
-        lines.push(`同行人數：${cost.travelers} 人`);
-        if (cost.hasAny) {
-            lines.push(`旅費預估／實支：總計 ${formatMoney(cost.total)}${cost.travelers > 1 ? `（每人均攤 ${formatMoney(cost.perPerson)}）` : ''}`);
+    async function refreshStorageNote() {
+        const st = await getStorageStatus();
+        const offlineText = navigator.onLine ? '' : ' · 離線模式';
+        const noteSpan = $('tlStorageNote')?.querySelector('span');
+        if (noteSpan) {
+            noteSpan.textContent = st.supported
+                ? `本機已用 ${st.usageMB} MB（${st.percent}%）${offlineText}`
+                : `本機儲存${offlineText}`;
         }
-        if ((plan.stops || []).length) {
-            lines.push('');
-            plan.stops.forEach((s) => {
-                const meta = getStopMeta(s.type);
-                const tr = s.type === 'transport' ? [s.transport, s.trainNo].filter(Boolean).join(' · ') : '';
-                const act = parseNonNegInt(s.actualCost);
-                const est = parseNonNegInt(s.estimatedCost);
-                const eff = act !== '' ? act : est;
-                const costTxt = eff !== '' ? `${s.costCategory} ${formatMoney(eff)}` : '';
-                const extra = [tr, costTxt].filter(Boolean).join('｜');
-                lines.push(`${s.time || '--:--'} [${meta.label}] ${s.title || '未命名站點'}${extra ? `（${extra}）` : ''}`);
-                if (s.note) lines.push(`   備註：${s.note}`);
+        const alertBar = $('tlLowStorage');
+        if (alertBar) {
+            alertBar.classList.toggle('show', Boolean(st.isLow));
+            if (st.isLow) {
+                $('tlLowStorageMsg').textContent = `儲存空間即將用盡（剩餘 ${st.freeMB} MB），建議先匯出並清理舊照片`;
+            }
+        }
+    }
+
+    function setBatchMode(on) {
+        batchMode = on;
+        selectedIds.clear();
+        $('tlBatchBar').classList.toggle('show', batchMode);
+        $('tlBatchInfo').textContent = '已選 0 筆';
+        renderTimeline();
+    }
+
+    function collectPlaces(plans, recs) {
+        const set = new Set();
+        const add = (raw) => {
+            const clean = String(raw || '').replace(/^GPS\s*:?\s*/i, '').trim();
+            if (!clean || clean === '旅遊記事' || clean === '未命名記事') return;
+            set.add(clean);
+        };
+        plans.forEach((p) => {
+            (p.stops || []).forEach((s) => {
+                if (s.type !== 'transport') add(s.title);
             });
-        }
-        if (plan.notes) {
-            lines.push('');
-            lines.push(`行前筆記：${plan.notes}`);
-        }
-        return lines.join('\n');
+        });
+        recs.forEach((r) => add(r.location || r.title));
+        return set;
     }
 
-    async function sharePlanText(plan) {
-        const text = buildShareText(plan);
-        if (navigator.share) {
-            try {
-                await navigator.share({ title: plan.title || '旅遊行程', text });
-                return;
-            } catch (err) {
-                if (err && err.name === 'AbortError') return;
-            }
-        }
-        try {
-            await navigator.clipboard.writeText(text);
-            showToast('已複製行程文字，可直接貼上分享');
-        } catch {
-            prompt('請複製以下行程文字：', text);
-        }
-    }
+    function renderTimeline() {
+        const { records, plans } = getState();
+        const y = viewDate.getFullYear();
+        const m = viewDate.getMonth();
+        const monthPrefix = `${y}-${pad(m + 1)}`;
+        const selStr = toDateStr(selectedDate);
 
-    function exportPlanToICS(plan) {
-        const datePart = (plan.date || toDateStr()).replace(/-/g, '');
-        const timedStops = (plan.stops || []).filter((s) => s.time);
-        if (!timedStops.length) {
-            showToast('此行程尚未設定站點時間，請先編輯並填入時間');
-            return;
-        }
-        const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-        const lines = [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//AIRA_PWA//TravelTrips//ZH',
-            'CALSCALE:GREGORIAN',
-            'METHOD:PUBLISH'
-        ];
+        // 更新控制條狀態
+        stageEl.querySelectorAll('.tl-scope-pill').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.scope === filterMode);
+        });
+        $('tlStepLabelText').textContent = filterMode === 'day'
+            ? `${selectedDate.getMonth() + 1}/${selectedDate.getDate()}`
+            : `${y}/${pad(m + 1)}`;
 
-        timedStops.forEach((s, idx) => {
-            const [hh, mm] = (s.time || '08:00').split(':').map((n) => pad(Number(n) || 0));
-            const startMin = Number(hh) * 60 + Number(mm);
-            const endMin = Math.min(startMin + 45, 23 * 60 + 59);
-            const endHH = pad(Math.floor(endMin / 60));
-            const endMM = pad(endMin % 60);
-            const meta = getStopMeta(s.type);
-            const descParts = [
-                plan.title ? `行程：${plan.title}` : '',
-                s.type === 'transport' && (s.transport || s.trainNo) ? `交通：${[s.transport, s.trainNo].filter(Boolean).join(' ')}` : '',
-                s.note ? `備註：${s.note}` : ''
-            ].filter(Boolean);
+        const scopeRecs = filterMode === 'day'
+            ? records.filter((r) => r.date === selStr)
+            : records.filter((r) => r.date.startsWith(monthPrefix));
+        const scopePlans = filterMode === 'day'
+            ? plans.filter((p) => p.date === selStr)
+            : plans.filter((p) => p.date.startsWith(monthPrefix));
 
-            lines.push('BEGIN:VEVENT');
-            lines.push(`UID:${plan.id || datePart}_${idx}@aira-pwa`);
-            lines.push(`DTSTAMP:${nowStamp}`);
-            lines.push(`DTSTART:${datePart}T${hh}${mm}00`);
-            lines.push(`DTEND:${datePart}T${endHH}${endMM}00`);
-            lines.push(`SUMMARY:${escapeIcsText(`[${meta.label}] ${s.title || '行程站點'}`)}`);
-            if (descParts.length) lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`);
-            lines.push(`LOCATION:${escapeIcsText(s.title || '')}`);
+        // 摘要統計
+        const daySet = new Set([
+            ...scopeRecs.map((r) => r.date),
+            ...scopePlans.map((p) => p.date)
+        ].filter(Boolean));
+        const placeSet = collectPlaces(scopePlans, scopeRecs);
 
-            const remind = Number(s.remindBefore || 0);
-            if (remind > 0) {
-                lines.push('BEGIN:VALARM');
-                lines.push('ACTION:DISPLAY');
-                lines.push(`DESCRIPTION:${escapeIcsText(`行程提醒：${s.title} (${s.time})`)}`);
-                lines.push(`TRIGGER:-PT${remind}M`);
-                lines.push('END:VALARM');
-            }
-            lines.push('END:VEVENT');
+        let totalCost = 0;
+        scopeRecs.forEach((r) => {
+            const amt = parseNonNegInt(r.amount);
+            if (amt !== '') totalCost += amt;
+        });
+        scopePlans.forEach((p) => {
+            totalCost += calcPlanCosts(p).total;
         });
 
-        lines.push('END:VCALENDAR');
-        const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `AIRA行程_${plan.date}.ics`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        showToast(`已匯出 ${plan.date} 行事曆檔（.ics）`);
-    }
+        $('tlSumTitle').textContent = filterMode === 'day' ? '當日足跡摘要' : '本月足跡摘要';
+        $('tlSumPeriod').textContent = filterMode === 'day'
+            ? formatDayHeader(selStr)
+            : `${y} 年 ${m + 1} 月`;
+        $('tlKpiDays').textContent = `${daySet.size} 天`;
+        $('tlKpiPlaces').textContent = `${placeSet.size} 處`;
+        $('tlKpiCost').textContent = formatMoney(totalCost);
 
-    // ===== 行程內選配裝備清單獨立彈窗 =====
-    function openPlanChecklistModal(plan) {
-        closeOverlay();
-        let draftChecklist = plan.checklist && plan.checklist.enabled
-            ? JSON.parse(JSON.stringify(plan.checklist))
-            : { enabled: false, packName: '', items: [] };
+        // 搜尋過濾
+        let visibleRecs = scopeRecs;
+        let visiblePlans = scopePlans;
+        const q = searchQuery.trim().toLowerCase();
+        if (q) {
+            visibleRecs = records.filter((r) =>
+                r.title.toLowerCase().includes(q)
+                || r.location.toLowerCase().includes(q)
+                || r.trip.toLowerCase().includes(q)
+                || r.memo.toLowerCase().includes(q)
+            );
+            visiblePlans = plans.filter((p) =>
+                p.title.toLowerCase().includes(q)
+                || p.notes.toLowerCase().includes(q)
+                || (p.stops || []).some((s) => s.title.toLowerCase().includes(q) || s.note.toLowerCase().includes(q))
+            );
+        }
 
-        const mask = document.createElement('div');
-        mask.className = 'tl-modal-mask';
-        mask.innerHTML = `
-            <div class="tl-modal-card" role="dialog" aria-modal="true" aria-label="行程裝備清單">
-                <div class="tl-modal-head">
-                    <div style="min-width:0;">
-                        <div class="tl-modal-title">行程專屬裝備清單</div>
-                        <div style="font-size:0.76rem;color:var(--tl-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(plan.title)}</div>
-                    </div>
-                    <button type="button" class="tl-icon-btn" id="tlGearClose" aria-label="關閉">${iconSvg('x', 16)}</button>
+        currentVisibleIds = visibleRecs.map((r) => r.id);
+        const host = $('tlFeedHost');
+        host.innerHTML = '';
+
+        if (!visibleRecs.length && !visiblePlans.length) {
+            host.innerHTML = `
+                <div class="tl-empty">
+                    <div style="color:var(--tl-accent);">${iconSvg('camera', 30)}</div>
+                    <div class="tl-empty-title">${q ? '找不到符合的旅途記憶' : '這段期間尚無足跡紀錄'}</div>
+                    <div class="tl-empty-sub">${q ? '試試其他關鍵字，或清除搜尋條件。' : '按下右下角「記一筆」用原生相機留住光影，或切換到「行程」規劃下一趟散步。'}</div>
+                    ${q ? '' : `<button type="button" class="tl-btn primary" id="tlEmptyAdd">${iconSvg('plus', 15)}<span>新增第一筆記事</span></button>`}
                 </div>
-                <div class="tl-modal-body" id="tlGearBody"></div>
-            </div>
-        `;
+            `;
+            const emptyBtn = host.querySelector('#tlEmptyAdd');
+            if (emptyBtn) emptyBtn.addEventListener('click', () => openForm(null));
+            return;
+        }
 
-        const persist = async () => {
-            plan.checklist = draftChecklist.enabled ? JSON.parse(JSON.stringify(draftChecklist)) : null;
-            await savePlan(plan);
-            renderTripsList();
-        };
+        const recByDay = new Map();
+        visibleRecs.forEach((r) => {
+            if (!recByDay.has(r.date)) recByDay.set(r.date, []);
+            recByDay.get(r.date).push(r);
+        });
+        const planByDay = new Map();
+        visiblePlans.forEach((p) => {
+            if (!planByDay.has(p.date)) planByDay.set(p.date, []);
+            planByDay.get(p.date).push(p);
+        });
 
-        const renderBody = () => {
-            const body = mask.querySelector('#tlGearBody');
-            if (!draftChecklist.enabled) {
-                body.innerHTML = `
-                    <div style="text-align:center;padding:1rem 0.5rem;display:flex;flex-direction:column;align-items:center;gap:0.75rem;">
-                        <div style="color:var(--tl-accent);">${iconSvg('backpack', 30)}</div>
-                        <div style="font-family:var(--tl-serif);font-size:1rem;font-weight:700;">這趟行程尚未開啟裝備清單</div>
-                        <div style="font-size:0.83rem;color:var(--tl-muted);line-height:1.5;">並非每趟行程都需要裝備；若有需要，可直接套用情境裝備包或建立自訂清單。</div>
-                        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.45rem;margin-top:0.25rem;">
-                            ${GEAR_PACKS.map((pk) => `
-                                <button type="button" class="tl-btn soft sm" data-apply-pack="${pk.id}">
-                                    ${iconSvg(pk.icon, 14)}
-                                    <span>套用「${esc(pk.name)}」</span>
-                                </button>
-                            `).join('')}
-                            <button type="button" class="tl-btn sm" id="tlGearEnableEmpty">
-                                ${iconSvg('plus', 14)}
-                                <span>建立空白清單</span>
-                            </button>
-                        </div>
-                    </div>
-                `;
-                body.querySelectorAll('[data-apply-pack]').forEach((btn) => {
-                    btn.addEventListener('click', async () => {
-                        const pack = GEAR_PACKS.find((p) => p.id === btn.dataset.applyPack);
-                        if (!pack) return;
-                        draftChecklist = {
-                            enabled: true,
-                            packName: pack.name,
-                            items: pack.items.map((text, i) => ({ id: `g_${Date.now()}_${i}`, text, checked: false }))
-                        };
-                        await persist();
-                        renderBody();
-                        showToast(`已套用「${pack.name}」裝備包`);
-                    });
-                });
-                body.querySelector('#tlGearEnableEmpty').addEventListener('click', async () => {
-                    draftChecklist = { enabled: true, packName: '自訂', items: [] };
-                    await persist();
-                    renderBody();
-                });
-                return;
-            }
+        const days = Array.from(new Set([...recByDay.keys(), ...planByDay.keys()]));
+        if (visibleRecs.length === 0) days.sort((a, b) => a.localeCompare(b));
+        else days.sort((a, b) => b.localeCompare(a));
 
-            const items = draftChecklist.items || [];
-            const done = items.filter((it) => it.checked).length;
+        days.forEach((day) => {
+            const dayRecs = recByDay.get(day) || [];
+            const dayPlans = planByDay.get(day) || [];
 
-            body.innerHTML = `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-                    <span class="tl-pill saved">${iconSvg('backpack', 12)}<span>已完成 ${done} / ${items.length} 項</span></span>
-                    <div style="display:flex;gap:0.35rem;">
-                        <button type="button" class="tl-btn sm" id="tlGearReset">重置勾選</button>
-                        <button type="button" class="tl-btn danger sm" id="tlGearDisable">停用清單</button>
-                    </div>
-                </div>
-                <div style="display:flex;flex-direction:column;gap:0.35rem;">
-                    <span style="font-size:0.76rem;color:var(--tl-muted);font-weight:700;">一鍵加入情境裝備包</span>
-                    <div class="tl-chip-row">
-                        ${GEAR_PACKS.map((pk) => `
-                            <button type="button" class="tl-chip" data-merge-pack="${pk.id}">+ ${esc(pk.name)}</button>
-                        `).join('')}
-                    </div>
-                </div>
-                <div class="tl-input-row">
-                    <input type="text" id="tlGearNewInput" class="tl-input" placeholder="輸入自訂裝備項目..." />
-                    <button type="button" class="tl-btn primary sm" id="tlGearAddBtn">加入</button>
-                </div>
-                <div id="tlGearItemsWrap">
-                    ${items.length ? '' : '<div style="text-align:center;color:var(--tl-muted);font-size:0.84rem;padding:1rem 0;">清單尚無項目，可點上方情境包加入或自行新增。</div>'}
+            const sec = document.createElement('section');
+            sec.className = 'tl-day-section';
+
+            const metaParts = [];
+            if (dayRecs.length) metaParts.push(`${dayRecs.length} 筆記事`);
+            if (dayPlans.length) metaParts.push(`${dayPlans.length} 趟行程`);
+
+            sec.innerHTML = `
+                <div class="tl-day-head">
+                    <div class="tl-day-title">${esc(formatDayHeader(day))}</div>
+                    <div class="tl-day-meta">${esc(metaParts.join(' · '))}</div>
                 </div>
             `;
 
-            const wrap = body.querySelector('#tlGearItemsWrap');
-            items.forEach((it, idx) => {
-                const row = document.createElement('div');
-                row.className = `tl-gear-item${it.checked ? ' checked' : ''}`;
-                row.innerHTML = `
-                    <label>
-                        <input type="checkbox" ${it.checked ? 'checked' : ''} />
-                        <span>${esc(it.text)}</span>
-                    </label>
-                    <button type="button" class="tl-step-btn" title="刪除項目" aria-label="刪除項目">${iconSvg('x', 14)}</button>
+            // 若當日有預定行程，顯示精簡連動條（點選直接切換至行程分頁）
+            dayPlans.forEach((plan) => {
+                const cost = calcPlanCosts(plan);
+                const doneCount = (plan.stops || []).filter((s) => s.done).length;
+                const strip = document.createElement('div');
+                strip.className = 'tl-linked-plan';
+                strip.innerHTML = `
+                    <div class="tl-linked-plan-main">
+                        <span style="color:var(--tl-accent);flex-shrink:0;">${iconSvg('calendar', 18)}</span>
+                        <div class="tl-linked-plan-text">
+                            <div class="tl-linked-plan-title">${esc(plan.title)}</div>
+                            <div class="tl-linked-plan-sub">${doneCount}/${(plan.stops || []).length} 站${cost.hasAny ? ` · ${formatMoney(cost.total)}` : ''}</div>
+                        </div>
+                    </div>
+                    <span style="color:var(--tl-accent);flex-shrink:0;">${iconSvg('chevronRight', 17)}</span>
                 `;
-                row.querySelector('input').addEventListener('change', async (e) => {
-                    it.checked = e.target.checked;
-                    await persist();
-                    renderBody();
-                });
-                row.querySelector('button').addEventListener('click', async () => {
-                    items.splice(idx, 1);
-                    await persist();
-                    renderBody();
-                });
-                wrap.appendChild(row);
+                strip.addEventListener('click', () => switchTab('trips', { focusPlanId: plan.id }));
+                sec.appendChild(strip);
             });
 
-            body.querySelectorAll('[data-merge-pack]').forEach((btn) => {
-                btn.addEventListener('click', async () => {
-                    const pack = GEAR_PACKS.find((p) => p.id === btn.dataset.mergePack);
-                    if (!pack) return;
-                    const existed = new Set(items.map((x) => x.text));
-                    let added = 0;
-                    pack.items.forEach((text, i) => {
-                        if (!existed.has(text)) {
-                            items.push({ id: `g_${Date.now()}_${i}`, text, checked: false });
-                            added++;
+            if (dayRecs.length) {
+                const grid = document.createElement('div');
+                grid.className = 'tl-feed-grid';
+
+                dayRecs.forEach((rec) => {
+                    const photos = getRecordPhotos(rec);
+                    const amt = parseNonNegInt(rec.amount);
+                    const timeText = (rec.timestamp || '').slice(11, 16) || '--:--';
+                    const card = document.createElement('article');
+                    card.className = 'tl-entry-card';
+
+                    card.innerHTML = `
+                        ${batchMode ? `<input type="checkbox" class="tl-batch-checkbox" ${selectedIds.has(rec.id) ? 'checked' : ''} aria-label="選取記事" />` : ''}
+                        ${photos.length ? `
+                            <div class="tl-entry-media" data-open-lightbox="1">
+                                <img src="${photos[0]}" alt="${esc(rec.title || '旅途照片')}" loading="lazy" />
+                                ${photos.length > 1 ? `<span class="tl-photo-count-pill">${iconSvg('image', 12)}<span>${photos.length}</span></span>` : ''}
+                            </div>
+                        ` : ''}
+                        <div class="tl-entry-body">
+                            <div class="tl-entry-meta-top">
+                                <div class="tl-pill-row">
+                                    <span class="tl-pill">${esc(rec.category || '景點')}</span>
+                                    ${amt !== '' && amt > 0 ? `<span class="tl-pill cost">${formatMoney(amt)}</span>` : ''}
+                                    ${rec.savedToPhone ? `<span class="tl-pill saved">${iconSvg('check', 11)}<span>已存</span></span>` : ''}
+                                </div>
+                                <span style="font-variant-numeric:tabular-nums;font-weight:600;">${esc(timeText)}</span>
+                            </div>
+                            <div class="tl-entry-title">${esc(rec.title || rec.location || '未命名記事')}</div>
+                            ${rec.location ? `<div class="tl-entry-loc">${iconSvg('pin', 13)}<span>${esc(rec.location)}</span></div>` : ''}
+                            ${rec.memo ? `<div class="tl-entry-memo">${esc(rec.memo)}</div>` : ''}
+                        </div>
+                    `;
+
+                    const mediaEl = card.querySelector('[data-open-lightbox]');
+                    if (mediaEl) {
+                        mediaEl.addEventListener('click', (e) => {
+                            if (batchMode) return;
+                            e.stopPropagation();
+                            openLightbox(photos, 0, rec.title || rec.location || rec.date);
+                        });
+                    }
+
+                    card.addEventListener('click', (e) => {
+                        if (batchMode) {
+                            const cb = card.querySelector('.tl-batch-checkbox');
+                            if (e.target !== cb) {
+                                if (selectedIds.has(rec.id)) selectedIds.delete(rec.id);
+                                else selectedIds.add(rec.id);
+                                if (cb) cb.checked = selectedIds.has(rec.id);
+                            } else {
+                                if (cb.checked) selectedIds.add(rec.id);
+                                else selectedIds.delete(rec.id);
+                            }
+                            $('tlBatchInfo').textContent = `已選 ${selectedIds.size} 筆`;
+                        } else {
+                            openForm(rec);
                         }
                     });
-                    await persist();
-                    renderBody();
-                    showToast(added ? `已加入「${pack.name}」${added} 項裝備` : `「${pack.name}」項目皆已在清單中`);
+
+                    grid.appendChild(card);
                 });
-            });
 
-            const addCustom = async () => {
-                const inp = body.querySelector('#tlGearNewInput');
-                const txt = inp.value.trim();
-                if (!txt) return;
-                items.push({ id: `g_${Date.now()}`, text: txt, checked: false });
-                inp.value = '';
-                await persist();
-                renderBody();
-            };
-            body.querySelector('#tlGearAddBtn').addEventListener('click', addCustom);
-            body.querySelector('#tlGearNewInput').addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') { e.preventDefault(); addCustom(); }
-            });
+                sec.appendChild(grid);
+            }
 
-            body.querySelector('#tlGearReset').addEventListener('click', async () => {
-                items.forEach((it) => { it.checked = false; });
-                await persist();
-                renderBody();
-                showToast('已重置裝備勾選狀態');
-            });
-            body.querySelector('#tlGearDisable').addEventListener('click', async () => {
-                if (!confirm('確定要停用並移除這趟行程的裝備清單嗎？')) return;
-                draftChecklist = { enabled: false, packName: '', items: [] };
-                await persist();
-                renderBody();
-                showToast('已停用此趟裝備清單');
-            });
-        };
-
-        mask.addEventListener('click', (e) => { if (e.target === mask) closeOverlay(); });
-        mask.querySelector('#tlGearClose').addEventListener('click', closeOverlay);
-
-        renderBody();
-        document.body.appendChild(mask);
-        activeOverlayEl = mask;
+            host.appendChild(sec);
+        });
     }
 
-    // ===== 範本靈感庫抽屜 =====
-    function openTemplateDrawer() {
-        closeOverlay();
+    // ===== 大圖檢視 Lightbox =====
+    function openLightbox(photos, startIdx = 0, caption = '') {
+        if (!photos.length) return;
+        closeActiveModal();
+        let idx = Math.max(0, Math.min(startIdx, photos.length - 1));
+
+        const box = document.createElement('div');
+        box.className = 'tl-lightbox';
+        box.innerHTML = `
+            <div class="tl-lightbox-top">
+                <span id="tlLbCount" style="font-size:0.86rem;font-weight:600;color:#d6d3d1;"></span>
+                <button type="button" class="tl-icon-btn" id="tlLbClose" style="background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.22);color:#fff;" aria-label="關閉">
+                    ${iconSvg('x', 18)}
+                </button>
+            </div>
+            <div class="tl-lightbox-stage">
+                <img id="tlLbImg" src="" alt="檢視大圖" />
+                ${photos.length > 1 ? `
+                    <button type="button" class="tl-lightbox-nav prev" id="tlLbPrev" aria-label="上一張">${iconSvg('chevronLeft', 20)}</button>
+                    <button type="button" class="tl-lightbox-nav next" id="tlLbNext" aria-label="下一張">${iconSvg('chevronRight', 20)}</button>
+                ` : ''}
+            </div>
+            <div class="tl-lightbox-foot">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(caption)}</span>
+                <button type="button" class="tl-btn sm" id="tlLbSave" style="background:rgba(255,255,255,0.14);border-color:rgba(255,255,255,0.28);color:#fff;">
+                    ${iconSvg('download', 14)}
+                    <span>存入相簿</span>
+                </button>
+            </div>
+        `;
+
+        const sync = () => {
+            box.querySelector('#tlLbImg').src = photos[idx];
+            box.querySelector('#tlLbCount').textContent = `${idx + 1} / ${photos.length}`;
+        };
+
+        box.querySelector('#tlLbClose').addEventListener('click', closeActiveModal);
+        if (photos.length > 1) {
+            box.querySelector('#tlLbPrev').addEventListener('click', () => {
+                idx = (idx - 1 + photos.length) % photos.length;
+                sync();
+            });
+            box.querySelector('#tlLbNext').addEventListener('click', () => {
+                idx = (idx + 1) % photos.length;
+                sync();
+            });
+        }
+        box.querySelector('#tlLbSave').addEventListener('click', async () => {
+            const ok = await savePhotosToDevice([{
+                dataUrl: photos[idx],
+                filename: `AIRA_Photo_${Date.now()}.jpg`
+            }]);
+            if (ok) showToast('已觸發存入相簿');
+        });
+
+        sync();
+        document.body.appendChild(box);
+        activeModalEl = box;
+    }
+
+    // ===== 日曆挑選 Modal =====
+    function openCalendarModal() {
+        closeActiveModal();
+        let calDate = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+        const { records, plans } = getState();
+        const logDays = new Set(records.map((r) => r.date));
+        const planDays = new Set(plans.map((p) => p.date));
         const todayStr = toDateStr(new Date());
+
         const mask = document.createElement('div');
         mask.className = 'tl-modal-mask';
         mask.innerHTML = `
-            <div class="tl-modal-card" style="max-width:500px;" role="dialog" aria-modal="true" aria-label="範本靈感庫">
+            <div class="tl-modal-card" role="dialog" aria-modal="true" aria-label="選擇日期">
                 <div class="tl-modal-head">
-                    <div>
-                        <div class="tl-modal-title">範本靈感庫</div>
-                        <div style="font-size:0.76rem;color:var(--tl-muted);">挑選靈感快速起步，匯入後皆可自由刪改站點</div>
-                    </div>
-                    <button type="button" class="tl-icon-btn" id="tlTplClose" aria-label="關閉">${iconSvg('x', 16)}</button>
+                    <button type="button" class="tl-icon-btn" id="tlCalPrev" aria-label="上個月">${iconSvg('chevronLeft', 16)}</button>
+                    <div class="tl-modal-title" id="tlCalTitle"></div>
+                    <button type="button" class="tl-icon-btn" id="tlCalNext" aria-label="下個月">${iconSvg('chevronRight', 16)}</button>
                 </div>
                 <div class="tl-modal-body">
-                    <div class="tl-field">
-                        <label for="tlTplDate">單日範本預設套用日期</label>
-                        <input type="date" id="tlTplDate" class="tl-input" value="${todayStr}" />
+                    <div class="tl-cal-grid">
+                        <span class="tl-cal-wk">日</span><span class="tl-cal-wk">一</span><span class="tl-cal-wk">二</span>
+                        <span class="tl-cal-wk">三</span><span class="tl-cal-wk">四</span><span class="tl-cal-wk">五</span><span class="tl-cal-wk">六</span>
                     </div>
-                    ${TRIP_TEMPLATES.map((tpl) => `
-                        <div class="tl-tpl-card">
-                            <div class="tl-tpl-head">
-                                <div style="display:flex;gap:0.65rem;min-width:0;">
-                                    <div class="tl-tpl-ico">${iconSvg(tpl.icon, 20)}</div>
-                                    <div style="min-width:0;">
-                                        <div style="font-family:var(--tl-serif);font-weight:700;font-size:0.96rem;color:var(--tl-ink);">${esc(tpl.name)}</div>
-                                        <div style="font-size:0.75rem;color:var(--tl-accent);font-weight:700;margin-top:0.12rem;">${esc(tpl.tag)}</div>
-                                    </div>
-                                </div>
-                                <button type="button" class="tl-btn primary sm" data-import-tpl="${tpl.id}">套用</button>
-                            </div>
-                            <div style="font-size:0.82rem;color:var(--tl-ink-soft);line-height:1.5;">${esc(tpl.subtitle)}</div>
+                    <div class="tl-cal-grid" id="tlCalGrid"></div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:var(--tl-muted);padding-top:0.35rem;border-top:1px solid var(--tl-line-soft);">
+                        <div style="display:flex;align-items:center;gap:0.75rem;">
+                            <span style="display:inline-flex;align-items:center;gap:0.3rem;"><i class="tl-cal-dot log" style="display:inline-block;"></i>有記事</span>
+                            <span style="display:inline-flex;align-items:center;gap:0.3rem;"><i class="tl-cal-dot plan" style="display:inline-block;"></i>有行程</span>
                         </div>
-                    `).join('')}
+                        <button type="button" class="tl-btn sm" id="tlCalToday">跳至今天</button>
+                    </div>
                 </div>
             </div>
         `;
 
-        mask.addEventListener('click', (e) => { if (e.target === mask) closeOverlay(); });
-        mask.querySelector('#tlTplClose').addEventListener('click', closeOverlay);
-        mask.querySelectorAll('[data-import-tpl]').forEach((btn) => {
-            btn.addEventListener('click', async () => {
-                const tpl = TRIP_TEMPLATES.find((t) => t.id === btn.dataset.importTpl);
-                if (!tpl) return;
-                const targetDate = mask.querySelector('#tlTplDate').value || todayStr;
-                const plansToSave = tpl.buildPlans(targetDate);
+        const renderCal = () => {
+            const y = calDate.getFullYear();
+            const m = calDate.getMonth();
+            mask.querySelector('#tlCalTitle').textContent = `${y} 年 ${m + 1} 月`;
+            const firstWd = new Date(y, m, 1).getDay();
+            const totalDays = new Date(y, m + 1, 0).getDate();
+            const selStr = filterMode === 'day' ? toDateStr(selectedDate) : '';
+            const grid = mask.querySelector('#tlCalGrid');
+            grid.innerHTML = '';
 
-                if (tpl.daysCount > 1) {
-                    const existed = getState().plans.some((p) => plansToSave.some((np) => np.id === p.id));
-                    const msg = existed
-                        ? `將匯入「${tpl.name}」（共 ${plansToSave.length} 天），已有同日期範本行程會更新，確定嗎？`
-                        : `確定要一次匯入「${tpl.name}」（共 ${plansToSave.length} 天）嗎？`;
-                    if (!confirm(msg)) return;
-                }
+            for (let i = 0; i < firstWd; i++) grid.appendChild(document.createElement('div'));
+            for (let d = 1; d <= totalDays; d++) {
+                const iso = `${y}-${pad(m + 1)}-${pad(d)}`;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'tl-cal-day';
+                if (iso === todayStr) btn.classList.add('today');
+                if (iso === selStr) btn.classList.add('selected');
+                const dots = [];
+                if (logDays.has(iso)) dots.push('<span class="tl-cal-dot log"></span>');
+                if (planDays.has(iso)) dots.push('<span class="tl-cal-dot plan"></span>');
+                btn.innerHTML = `<span>${d}</span><span class="tl-cal-dots">${dots.join('')}</span>`;
+                btn.addEventListener('click', () => {
+                    selectedDate = new Date(y, m, d);
+                    viewDate = new Date(y, m, 1);
+                    filterMode = 'day';
+                    closeActiveModal();
+                    renderTimeline();
+                });
+                grid.appendChild(btn);
+            }
+        };
 
-                for (const p of plansToSave) {
-                    await savePlan(p);
-                }
-                expandedPlanIds.add(plansToSave[0].id);
-                closeOverlay();
-                renderTripsList(plansToSave[0].id);
-                showToast(`已建立「${tpl.name}」（${plansToSave.length} 天）`);
-            });
+        mask.addEventListener('click', (e) => { if (e.target === mask) closeActiveModal(); });
+        mask.querySelector('#tlCalPrev').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() - 1); renderCal(); });
+        mask.querySelector('#tlCalNext').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() + 1); renderCal(); });
+        mask.querySelector('#tlCalToday').addEventListener('click', () => {
+            selectedDate = new Date();
+            viewDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+            filterMode = 'day';
+            closeActiveModal();
+            renderTimeline();
         });
 
+        renderCal();
         document.body.appendChild(mask);
-        activeOverlayEl = mask;
+        activeModalEl = mask;
     }
 
-    // ===== 彈性行程編輯器（預設 0 站、單行摺疊卡片、動態欄位、通用旅費與行程內裝備）=====
-    function openPlanEditor(existingPlan = null) {
-        closeOverlay();
-        const isEdit = Boolean(existingPlan && existingPlan.id);
-        const draft = isEdit
-            ? JSON.parse(JSON.stringify(existingPlan))
-            : normalizePlan({
-                id: '',
-                date: toDateStr(new Date()),
-                title: '',
-                routeInfo: '',
-                notes: '',
-                travelers: 1,
-                checklist: null,
-                stops: []
-            });
+    // ===== 匯出照片至相簿 Modal =====
+    function openExportModal() {
+        closeActiveModal();
+        let exportScope = 'month';
+        const today = toDateStr(new Date());
 
-        let expandedStopId = null;
+        const mask = document.createElement('div');
+        mask.className = 'tl-modal-mask';
+        mask.innerHTML = `
+            <div class="tl-modal-card" role="dialog" aria-modal="true" aria-label="匯出照片">
+                <div class="tl-modal-head">
+                    <div class="tl-modal-title">匯出照片至手機相簿</div>
+                    <button type="button" class="tl-icon-btn" id="tlExpClose" aria-label="關閉">${iconSvg('x', 16)}</button>
+                </div>
+                <div class="tl-modal-body">
+                    <div class="tl-tabs" style="grid-template-columns:repeat(3,1fr);">
+                        <button type="button" class="tl-tab active" data-escope="month">本月</button>
+                        <button type="button" class="tl-tab" data-escope="range">自訂期間</button>
+                        <button type="button" class="tl-tab" data-escope="all">全部</button>
+                    </div>
+                    <div id="tlExpRangeRow" class="tl-field-grid-2" style="display:none;">
+                        <div class="tl-field">
+                            <label for="tlExpStart">開始日期</label>
+                            <input type="date" id="tlExpStart" class="tl-input" value="${today.slice(0, 8)}01" />
+                        </div>
+                        <div class="tl-field">
+                            <label for="tlExpEnd">結束日期</label>
+                            <input type="date" id="tlExpEnd" class="tl-input" value="${today}" />
+                        </div>
+                    </div>
+                    <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.86rem;color:var(--tl-ink-soft);background:var(--tl-paper);padding:0.65rem 0.75rem;border-radius:0.65rem;cursor:pointer;">
+                        <input type="checkbox" id="tlExpOnlyUnsaved" checked style="width:1.1rem;height:1.1rem;accent-color:var(--tl-accent);" />
+                        <span>僅匯出尚未存入手機的照片（避免重複）</span>
+                    </label>
+                    <div id="tlExpSummary" style="font-size:0.86rem;font-weight:700;color:var(--tl-ink);"></div>
+                    <div id="tlExpList" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+                </div>
+            </div>
+        `;
+
+        const renderExport = () => {
+            const { records } = getState();
+            const y = viewDate.getFullYear();
+            const m = viewDate.getMonth();
+            const startStr = mask.querySelector('#tlExpStart').value;
+            const endStr = mask.querySelector('#tlExpEnd').value;
+            const onlyUnsaved = mask.querySelector('#tlExpOnlyUnsaved').checked;
+
+            let pool = records.filter((r) => getRecordPhotos(r).length > 0);
+            if (exportScope === 'month') {
+                const prefix = `${y}-${pad(m + 1)}`;
+                pool = pool.filter((r) => r.date.startsWith(prefix));
+            } else if (exportScope === 'range') {
+                pool = pool.filter((r) => (!startStr || r.date >= startStr) && (!endStr || r.date <= endStr));
+            }
+
+            const totalPhotos = pool.reduce((s, r) => s + getRecordPhotos(r).length, 0);
+            const targets = onlyUnsaved ? pool.filter((r) => !r.savedToPhone) : pool;
+            const targetPhotos = targets.reduce((s, r) => s + getRecordPhotos(r).length, 0);
+
+            mask.querySelector('#tlExpSummary').textContent = onlyUnsaved
+                ? `此範圍共 ${totalPhotos} 張，尚有 ${targetPhotos} 張未存入手機`
+                : `此範圍共可匯出 ${targetPhotos} 張照片`;
+
+            const listEl = mask.querySelector('#tlExpList');
+            listEl.innerHTML = '';
+            if (targetPhotos === 0) {
+                listEl.innerHTML = '<div style="text-align:center;color:var(--tl-muted);font-size:0.85rem;padding:0.9rem 0;">目前沒有待匯出的照片</div>';
+                return;
+            }
+
+            const batches = [];
+            let cur = { recs: [], count: 0 };
+            targets.forEach((r) => {
+                const c = getRecordPhotos(r).length;
+                if (cur.count > 0 && cur.count + c > BATCH_SIZE) {
+                    batches.push(cur);
+                    cur = { recs: [], count: 0 };
+                }
+                cur.recs.push(r);
+                cur.count += c;
+            });
+            if (cur.recs.length) batches.push(cur);
+
+            let offset = 0;
+            batches.forEach((b, idx) => {
+                const from = offset + 1;
+                const to = offset + b.count;
+                offset = to;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'tl-btn primary';
+                btn.style.width = '100%';
+                btn.style.padding = '0.7rem';
+                btn.innerHTML = `${iconSvg('download', 15)}<span>${batches.length === 1 ? `立即匯出 ${b.count} 張照片` : `匯出第 ${idx + 1} 批（第 ${from}～${to} 張）`}</span>`;
+                btn.addEventListener('click', async () => {
+                    const items = [];
+                    b.recs.forEach((r) => {
+                        const ts = (r.timestamp || '').replace(/[:T-]/g, '');
+                        getRecordPhotos(r).forEach((dataUrl, pIdx) => {
+                            items.push({ dataUrl, filename: `AIRA_${ts}_${items.length + 1}_${pIdx + 1}.jpg` });
+                        });
+                    });
+                    const ok = await savePhotosToDevice(items, { shareTitle: `旅遊照片（${items.length} 張）` });
+                    if (ok) {
+                        await markLogsSaved(b.recs.map((r) => r.id));
+                        btn.className = 'tl-btn soft';
+                        btn.innerHTML = `${iconSvg('check', 15)}<span>已完成匯出（${b.count} 張）</span>`;
+                        renderTimeline();
+                    }
+                });
+                listEl.appendChild(btn);
+            });
+        };
+
+        mask.addEventListener('click', (e) => { if (e.target === mask) closeActiveModal(); });
+        mask.querySelector('#tlExpClose').addEventListener('click', closeActiveModal);
+        mask.querySelectorAll('[data-escope]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                exportScope = btn.dataset.escope;
+                mask.querySelectorAll('[data-escope]').forEach((b) => b.classList.toggle('active', b === btn));
+                mask.querySelector('#tlExpRangeRow').style.display = exportScope === 'range' ? 'grid' : 'none';
+                renderExport();
+            });
+        });
+        mask.querySelector('#tlExpStart').addEventListener('change', renderExport);
+        mask.querySelector('#tlExpEnd').addEventListener('change', renderExport);
+        mask.querySelector('#tlExpOnlyUnsaved').addEventListener('change', renderExport);
+
+        renderExport();
+        document.body.appendChild(mask);
+        activeModalEl = mask;
+    }
+
+    // ===== 記事新增／編輯表單（原生相機 + 多圖壓縮 + 零橫向溢出）=====
+    function openForm(existingRec = null, preset = null) {
+        closeActiveModal();
+        const now = new Date();
+        const todayStr = toDateStr(now);
+        const { plans } = getState();
+
+        const isEdit = Boolean(existingRec);
+        let photos = isEdit ? [...getRecordPhotos(existingRec)] : [];
+        let savedToPhone = isEdit ? Boolean(existingRec.savedToPhone) : false;
+
+        const activePlan = plans.find((p) => p.date === (filterMode === 'day' ? toDateStr(selectedDate) : todayStr));
+        const defaultTrip = preset?.trip
+            || activePlan?.title
+            || localStorage.getItem('aira_last_trip')
+            || `${now.getFullYear()} 年 ${now.getMonth() + 1} 月散步`;
+
+        const defaultDt = preset?.dateStr && preset.dateStr !== todayStr
+            ? `${preset.dateStr}T${preset.timeStr || '09:00'}`
+            : toDateTimeLocal(now);
+
+        const initialCategory = isEdit ? (existingRec.category || '景點') : (preset?.category || '景點');
+        const initialCostCat = isEdit ? (existingRec.costCategory || '其他') : (preset?.costCategory || '其他');
 
         const overlay = document.createElement('div');
         overlay.className = 'tl-overlay';
         overlay.innerHTML = `
-            <div class="tl-overlay-panel" role="dialog" aria-modal="true" aria-label="${isEdit ? '編輯行程' : '新增行程'}">
+            <div class="tl-overlay-panel" role="dialog" aria-modal="true" aria-label="${isEdit ? '編輯記事' : '新增記事'}">
                 <div class="tl-overlay-head">
-                    <button type="button" class="tl-icon-btn" id="tlPE_Close" aria-label="取消">${iconSvg('x', 18)}</button>
-                    <div class="tl-overlay-title">${isEdit ? '編輯行程' : '新增單日行程'}</div>
-                    <button type="button" class="tl-btn primary sm" id="tlPE_Save">儲存</button>
+                    <button type="button" class="tl-icon-btn" id="tlFormClose" aria-label="取消">${iconSvg('x', 18)}</button>
+                    <div class="tl-overlay-title">${isEdit ? '編輯隨手記事' : '新增隨手記事'}</div>
+                    <button type="button" class="tl-btn primary sm" id="tlFormSave">儲存</button>
                 </div>
                 <div class="tl-overlay-body">
                     <div class="tl-form-card">
                         <div class="tl-field">
-                            <label for="tlPE_Title">行程標題</label>
-                            <input type="text" id="tlPE_Title" class="tl-input hero-title" placeholder="例如：週末低山散步、京都嵐山一日" value="${esc(draft.title)}" />
+                            <label for="tlF_Title">標題</label>
+                            <input type="text" id="tlF_Title" class="tl-input hero-title" placeholder="寫下此刻風景或重點..." value="${esc(isEdit ? existingRec.title : (preset?.title || ''))}" />
                         </div>
+                        <div class="tl-field">
+                            <label for="tlF_Location">地點 / 景點</label>
+                            <div class="tl-input-row">
+                                <input type="text" id="tlF_Location" class="tl-input" placeholder="輸入地點或點右側定位" value="${esc(isEdit ? existingRec.location : (preset?.location || ''))}" />
+                                <button type="button" class="tl-btn" id="tlF_Geo" title="偵測目前位置" aria-label="偵測目前位置">${iconSvg('pin', 16)}</button>
+                            </div>
+                        </div>
+                        <div class="tl-field-grid-2 stack-xs">
+                            <div class="tl-field">
+                                <label for="tlF_DateTime">時間</label>
+                                <input type="datetime-local" id="tlF_DateTime" class="tl-input" value="${esc(isEdit ? existingRec.timestamp.slice(0, 16) : defaultDt)}" />
+                            </div>
+                            <div class="tl-field">
+                                <label for="tlF_Category">記事分類</label>
+                                <select id="tlF_Category" class="tl-select">
+                                    ${LOG_CATEGORIES.map((c) => `<option value="${c}"${c === initialCategory ? ' selected' : ''}>${c}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="tl-field">
+                            <label for="tlF_Trip">所屬旅程 / 主題</label>
+                            <input type="text" id="tlF_Trip" class="tl-input" placeholder="例如：2027 春節北部低山" value="${esc(isEdit ? existingRec.trip : defaultTrip)}" />
+                        </div>
+                    </div>
+
+                    <div class="tl-form-card">
                         <div class="tl-field-grid-2">
                             <div class="tl-field">
-                                <label for="tlPE_Date">日期</label>
-                                <input type="date" id="tlPE_Date" class="tl-input" value="${esc(draft.date)}" />
+                                <label for="tlF_Amount">單筆花費（選填）</label>
+                                <input type="number" min="0" step="1" inputmode="numeric" id="tlF_Amount" class="tl-input" placeholder="NT$" value="${isEdit && existingRec.amount !== '' ? esc(existingRec.amount) : ''}" />
                             </div>
                             <div class="tl-field">
-                                <label>同行人數</label>
-                                <div class="tl-stepper">
-                                    <button type="button" id="tlPE_TravMinus" aria-label="減少人數">-</button>
-                                    <input type="number" min="1" max="99" step="1" inputmode="numeric" id="tlPE_Travelers" value="${draft.travelers}" />
-                                    <button type="button" id="tlPE_TravPlus" aria-label="增加人數">+</button>
-                                </div>
+                                <label for="tlF_CostCat">費用類別</label>
+                                <select id="tlF_CostCat" class="tl-select">
+                                    ${COST_CATEGORIES.map((c) => `<option value="${c}"${c === initialCostCat ? ' selected' : ''}>${c}</option>`).join('')}
+                                </select>
                             </div>
                         </div>
                         <div class="tl-field">
-                            <label for="tlPE_Route">路線或主題摘要（選填）</label>
-                            <input type="text" id="tlPE_Route" class="tl-input" placeholder="例如：往返 2.5 小時 · 4.5 km、或市區地鐵漫遊" value="${esc(draft.routeInfo)}" />
-                        </div>
-                        <div class="tl-field">
-                            <label for="tlPE_Notes">行前筆記（選填）</label>
-                            <textarea id="tlPE_Notes" class="tl-textarea" style="min-height:4.2rem;" placeholder="天氣提醒、預約時間或路線亮點...">${esc(draft.notes)}</textarea>
+                            <label for="tlF_Memo">旅途筆記</label>
+                            <textarea id="tlF_Memo" class="tl-textarea" placeholder="記下當下的光線、氣味、餐點味道或小發現...">${esc(isEdit ? existingRec.memo : '')}</textarea>
                         </div>
                     </div>
 
-                    <div id="tlPE_CostBar" class="tl-cost-strip"></div>
-
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
-                        <strong style="font-family:var(--tl-serif);font-size:0.98rem;color:var(--tl-ink);">行程站點（<span id="tlPE_StopCount">0</span> 站）</strong>
-                        <span style="font-size:0.76rem;color:var(--tl-muted);">點擊單行即可展開編輯</span>
+                    <div class="tl-form-card">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+                            <span style="font-size:0.84rem;font-weight:700;color:var(--tl-ink-soft);" id="tlF_PhotoLabel">照片（0 張）</span>
+                            <button type="button" class="tl-btn soft sm" id="tlF_SaveAlbum" style="display:none;">
+                                ${iconSvg('download', 14)}
+                                <span>存入手機相簿</span>
+                            </button>
+                        </div>
+                        <button type="button" class="tl-photo-drop" id="tlF_PickMedia">
+                            ${iconSvg('camera', 19)}
+                            <span>原生相機拍照或從相簿多選</span>
+                        </button>
+                        <div id="tlF_PhotoGrid" class="tl-photo-grid"></div>
                     </div>
-
-                    <div id="tlPE_StopList" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
-
-                    <button type="button" class="tl-photo-drop" id="tlPE_AddStop">
-                        ${iconSvg('plus', 18)}
-                        <span>新增一個站點</span>
-                    </button>
-
-                    <!-- 行程內選配裝備清單（預設關閉） -->
-                    <div class="tl-form-card" id="tlPE_ChecklistBox"></div>
 
                     ${isEdit ? `
-                        <button type="button" class="tl-btn danger" id="tlPE_Delete" style="width:100%;padding:0.72rem;">
+                        <button type="button" class="tl-btn danger" id="tlF_Delete" style="width:100%;padding:0.72rem;">
                             ${iconSvg('trash', 15)}
-                            <span>刪除此趟行程</span>
+                            <span>刪除此筆記事</span>
                         </button>
                     ` : ''}
                 </div>
             </div>
         `;
 
-        const updateCostBar = () => {
-            const c = calcPlanCosts(draft);
-            const bar = overlay.querySelector('#tlPE_CostBar');
-            const catPills = COST_CATEGORIES
-                .filter((k) => c.byCategory[k] > 0)
-                .map((k) => `<span class="tl-pill">${k} ${formatMoney(c.byCategory[k])}</span>`)
-                .join('');
+        const renderPhotos = () => {
+            const grid = overlay.querySelector('#tlF_PhotoGrid');
+            const label = overlay.querySelector('#tlF_PhotoLabel');
+            const saveBtn = overlay.querySelector('#tlF_SaveAlbum');
 
-            bar.innerHTML = `
-                <div class="tl-cost-top">
-                    <span style="display:inline-flex;align-items:center;gap:0.35rem;font-weight:700;color:var(--tl-ink-soft);">
-                        ${iconSvg('wallet', 15)}
-                        <span>通用旅費試算</span>
-                    </span>
-                    <span class="tl-cost-total">${formatMoney(c.total)}</span>
-                </div>
-                <div class="tl-cost-top" style="font-size:0.8rem;color:var(--tl-muted);">
-                    <span>同行 ${c.travelers} 人</span>
-                    <span class="tl-cost-split">每人均攤 ${formatMoney(c.perPerson)}</span>
-                </div>
-                ${catPills ? `<div class="tl-cost-cats">${catPills}</div>` : ''}
-            `;
-        };
+            label.textContent = photos.length ? `照片（${photos.length} 張 · 已自動最佳化）` : '照片（尚未加入）';
+            saveBtn.style.display = photos.length ? 'inline-flex' : 'none';
+            saveBtn.querySelector('span').textContent = savedToPhone ? '已存相簿（可重存）' : '存入手機相簿';
 
-        const renderEditorChecklist = () => {
-            const box = overlay.querySelector('#tlPE_ChecklistBox');
-            const enabled = Boolean(draft.checklist && draft.checklist.enabled);
-            if (!enabled) {
-                box.innerHTML = `
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.65rem;flex-wrap:wrap;">
-                        <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
-                            <span style="color:var(--tl-muted);">${iconSvg('backpack', 18)}</span>
-                            <div>
-                                <div style="font-size:0.88rem;font-weight:700;color:var(--tl-ink);">行前裝備清單（選配）</div>
-                                <div style="font-size:0.76rem;color:var(--tl-muted);">預設關閉，有需要時再開啟並套用情境包</div>
-                            </div>
+            grid.innerHTML = '';
+            photos.forEach((src, idx) => {
+                const cell = document.createElement('div');
+                cell.className = 'tl-photo-thumb';
+                cell.innerHTML = `
+                    <img src="${src}" alt="照片 ${idx + 1}" />
+                    <button type="button" class="tl-photo-rm" title="移除這張照片" aria-label="移除這張照片">${iconSvg('x', 13)}</button>
+                `;
+                cell.querySelector('img').addEventListener('click', () => {
+                    // 暫時以獨立大圖檢視（不關掉表單）
+                    const previewBox = document.createElement('div');
+                    previewBox.className = 'tl-lightbox';
+                    previewBox.innerHTML = `
+                        <div class="tl-lightbox-top">
+                            <span style="font-size:0.86rem;color:#d6d3d1;">${idx + 1} / ${photos.length}</span>
+                            <button type="button" class="tl-icon-btn" style="background:rgba(255,255,255,0.14);border-color:rgba(255,255,255,0.25);color:#fff;">${iconSvg('x', 18)}</button>
                         </div>
-                        <button type="button" class="tl-btn soft sm" id="tlPE_EnableGear">開啟裝備清單</button>
-                    </div>
-                `;
-                box.querySelector('#tlPE_EnableGear').addEventListener('click', () => {
-                    draft.checklist = { enabled: true, packName: '', items: [] };
-                    renderEditorChecklist();
+                        <div class="tl-lightbox-stage"><img src="${src}" alt="預覽" /></div>
+                    `;
+                    previewBox.querySelector('button').addEventListener('click', () => previewBox.remove());
+                    previewBox.addEventListener('click', (ev) => { if (ev.target === previewBox) previewBox.remove(); });
+                    document.body.appendChild(previewBox);
                 });
-                return;
-            }
-
-            const items = draft.checklist.items || [];
-            box.innerHTML = `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-                    <span style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.9rem;font-weight:700;color:var(--tl-accent);">
-                        ${iconSvg('backpack', 17)}
-                        <span>行前裝備清單（${items.length} 項）</span>
-                    </span>
-                    <button type="button" class="tl-btn sm" id="tlPE_DisableGear">關閉此清單</button>
-                </div>
-                <div class="tl-chip-row">
-                    ${GEAR_PACKS.map((pk) => `<button type="button" class="tl-chip" data-ed-pack="${pk.id}">+ ${esc(pk.name)}</button>`).join('')}
-                </div>
-                <div class="tl-input-row">
-                    <input type="text" id="tlPE_GearInput" class="tl-input" placeholder="新增自訂裝備項目..." />
-                    <button type="button" class="tl-btn primary sm" id="tlPE_GearAdd">加入</button>
-                </div>
-                <div id="tlPE_GearList">
-                    ${items.length ? '' : '<div style="font-size:0.8rem;color:var(--tl-muted);">點上方情境裝備包可一鍵帶入項目。</div>'}
-                </div>
-            `;
-
-            const listWrap = box.querySelector('#tlPE_GearList');
-            items.forEach((it, idx) => {
-                const row = document.createElement('div');
-                row.className = `tl-gear-item${it.checked ? ' checked' : ''}`;
-                row.innerHTML = `
-                    <label>
-                        <input type="checkbox" ${it.checked ? 'checked' : ''} />
-                        <span>${esc(it.text)}</span>
-                    </label>
-                    <button type="button" class="tl-step-btn" aria-label="刪除">${iconSvg('x', 14)}</button>
-                `;
-                row.querySelector('input').addEventListener('change', (e) => {
-                    it.checked = e.target.checked;
-                    row.classList.toggle('checked', it.checked);
+                cell.querySelector('.tl-photo-rm').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    photos.splice(idx, 1);
+                    renderPhotos();
                 });
-                row.querySelector('button').addEventListener('click', () => {
-                    items.splice(idx, 1);
-                    renderEditorChecklist();
-                });
-                listWrap.appendChild(row);
-            });
-
-            box.querySelectorAll('[data-ed-pack]').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const pk = GEAR_PACKS.find((p) => p.id === btn.dataset.edPack);
-                    if (!pk) return;
-                    const existed = new Set(items.map((x) => x.text));
-                    pk.items.forEach((text, i) => {
-                        if (!existed.has(text)) items.push({ id: `g_${Date.now()}_${i}`, text, checked: false });
-                    });
-                    renderEditorChecklist();
-                });
-            });
-
-            const addGear = () => {
-                const inp = box.querySelector('#tlPE_GearInput');
-                const txt = inp.value.trim();
-                if (!txt) return;
-                items.push({ id: `g_${Date.now()}`, text: txt, checked: false });
-                inp.value = '';
-                renderEditorChecklist();
-            };
-            box.querySelector('#tlPE_GearAdd').addEventListener('click', addGear);
-            box.querySelector('#tlPE_GearInput').addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') { e.preventDefault(); addGear(); }
-            });
-            box.querySelector('#tlPE_DisableGear').addEventListener('click', () => {
-                draft.checklist = null;
-                renderEditorChecklist();
+                grid.appendChild(cell);
             });
         };
 
-        const makeNewStop = (prevStop = null) => ({
-            id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            time: prevStop?.time || '',
-            type: 'spot',
-            title: '',
-            transport: '',
-            trainNo: '',
-            estimatedCost: '',
-            actualCost: '',
-            costCategory: '門票',
-            note: '',
-            remindBefore: 0,
-            done: false
+        const fillGeo = async () => {
+            const locIn = overlay.querySelector('#tlF_Location');
+            locIn.placeholder = '正在取得定位...';
+            const txt = await detectLocationText();
+            if (txt && !locIn.value.trim()) locIn.value = txt;
+            locIn.placeholder = '輸入地點或點右側定位';
+        };
+
+        overlay.querySelector('#tlFormClose').addEventListener('click', closeActiveModal);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) closeActiveModal(); });
+
+        overlay.querySelector('#tlF_Geo').addEventListener('click', () => {
+            overlay.querySelector('#tlF_Location').value = '';
+            fillGeo();
         });
 
-        const renderStops = () => {
-            overlay.querySelector('#tlPE_StopCount').textContent = String(draft.stops.length);
-            const listEl = overlay.querySelector('#tlPE_StopList');
-            listEl.innerHTML = '';
-
-            if (!draft.stops.length) {
-                listEl.innerHTML = `
-                    <div style="background:var(--tl-card);border:1px dashed #d6d2c7;border-radius:0.85rem;padding:1.15rem;text-align:center;font-size:0.84rem;color:var(--tl-muted);">
-                        目前尚未加入站點，點下方「新增一個站點」自由建立。
-                    </div>
-                `;
-                updateCostBar();
-                return;
-            }
-
-            draft.stops.forEach((s, idx) => {
-                const isOpen = expandedStopId === s.id;
-                const meta = getStopMeta(s.type);
-                const act = parseNonNegInt(s.actualCost);
-                const est = parseNonNegInt(s.estimatedCost);
-                const eff = act !== '' ? act : est;
-
-                const card = document.createElement('div');
-                card.className = `tl-ed-stop${isOpen ? ' open' : ''}`;
-
-                const headerHtml = `
-                    <div class="tl-ed-stop-row" data-toggle-stop="${s.id}">
-                        <span class="tl-ed-stop-idx">${idx + 1}</span>
-                        <div class="tl-ed-stop-summary">
-                            <span class="tl-ed-stop-time">${esc(s.time || '--:--')}</span>
-                            <span style="color:var(--tl-ink-soft);display:inline-flex;flex-shrink:0;">${iconSvg(meta.icon, 15)}</span>
-                            <span class="tl-ed-stop-title${s.title ? '' : ' empty'}">${esc(s.title || `未命名${meta.label}`)}</span>
-                        </div>
-                        ${eff !== '' ? `<span class="tl-pill cost" style="flex-shrink:0;">$${eff.toLocaleString()}</span>` : ''}
-                        <span style="color:var(--tl-muted);display:inline-flex;flex-shrink:0;">${iconSvg(isOpen ? 'chevronUp' : 'chevronDown', 16)}</span>
-                    </div>
-                `;
-
-                const remindOpts = [
-                    { v: 0, l: '不提醒' },
-                    { v: 10, l: '前 10 分' },
-                    { v: 15, l: '前 15 分' },
-                    { v: 30, l: '前 30 分' },
-                    { v: 60, l: '前 1 小時' }
-                ].map((o) => `<option value="${o.v}"${Number(s.remindBefore || 0) === o.v ? ' selected' : ''}>${o.l}</option>`).join('');
-
-                const bodyHtml = isOpen ? `
-                    <div class="tl-ed-stop-body">
-                        <div class="tl-field">
-                            <label>站點類型（依類型動態調整欄位）</label>
-                            <div class="tl-type-bar">
-                                ${STOP_TYPES.map((t) => `
-                                    <button type="button" class="tl-type-opt${s.type === t.value ? ' active' : ''}" data-set-type="${t.value}">
-                                        ${iconSvg(t.icon, 16)}
-                                        <span>${t.label}</span>
-                                    </button>
-                                `).join('')}
-                            </div>
-                        </div>
-
-                        <div class="tl-field-grid-2">
-                            <div class="tl-field">
-                                <label>時間</label>
-                                <input type="time" class="tl-input st-time" value="${esc(s.time)}" />
-                            </div>
-                            <div class="tl-field">
-                                <label>行事曆提前提醒</label>
-                                <select class="tl-select st-remind">${remindOpts}</select>
-                            </div>
-                        </div>
-
-                        <div class="tl-field">
-                            <label>${s.type === 'transport' ? '起訖站點或路線' : '地點 / 站點名稱'}</label>
-                            <input type="text" class="tl-input st-title" value="${esc(s.title)}" placeholder="${s.type === 'transport' ? '例如：汐止站 → 鶯歌站' : '輸入地點名稱...'}" />
-                        </div>
-
-                        ${s.type === 'transport' ? `
-                            <div class="tl-field">
-                                <label>交通工具</label>
-                                <input type="text" class="tl-input st-transport" value="${esc(s.transport)}" placeholder="例如：台鐵區間車、捷運、公車" />
-                                <div class="tl-chip-row" style="margin-top:0.25rem;">
-                                    ${QUICK_TRANSPORTS.map((tr) => `<button type="button" class="tl-chip st-tr-chip" data-tr="${tr}">${tr}</button>`).join('')}
-                                </div>
-                            </div>
-                            <div class="tl-field">
-                                <label>車次 / 班次（選填）</label>
-                                <input type="text" class="tl-input st-train" value="${esc(s.trainNo)}" placeholder="例如：1137 次、往中壢方向" />
-                            </div>
-                        ` : ''}
-
-                        <div class="tl-field-grid-2">
-                            <div class="tl-field">
-                                <label>預估金額（NT$）</label>
-                                <input type="number" min="0" step="1" inputmode="numeric" class="tl-input st-est" value="${est === '' ? '' : est}" placeholder="選填" />
-                            </div>
-                            <div class="tl-field">
-                                <label>實際金額（NT$）</label>
-                                <input type="number" min="0" step="1" inputmode="numeric" class="tl-input st-act" value="${act === '' ? '' : act}" placeholder="實支優先採計" />
-                            </div>
-                        </div>
-
-                        <div class="tl-field">
-                            <label>費用類別</label>
-                            <select class="tl-select st-costcat">
-                                ${COST_CATEGORIES.map((c) => `<option value="${c}"${s.costCategory === c ? ' selected' : ''}>${c}</option>`).join('')}
-                            </select>
-                        </div>
-
-                        <div class="tl-field">
-                            <label>備註</label>
-                            <input type="text" class="tl-input st-note" value="${esc(s.note)}" placeholder="${esc(STOP_NOTE_PLACEHOLDERS[s.type] || '選填備註...')}" />
-                        </div>
-
-                        <div class="tl-ed-stop-foot">
-                            <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
-                                <button type="button" class="tl-btn sm" data-stop-act="up" ${idx === 0 ? 'disabled' : ''}>${iconSvg('arrowUp', 13)}<span>上移</span></button>
-                                <button type="button" class="tl-btn sm" data-stop-act="down" ${idx === draft.stops.length - 1 ? 'disabled' : ''}>${iconSvg('arrowDown', 13)}<span>下移</span></button>
-                                <button type="button" class="tl-btn sm" data-stop-act="insert">${iconSvg('plus', 13)}<span>下方插入</span></button>
-                            </div>
-                            <button type="button" class="tl-btn danger sm" data-stop-act="del">${iconSvg('trash', 13)}<span>移除</span></button>
-                        </div>
-                    </div>
-                ` : '';
-
-                card.innerHTML = headerHtml + bodyHtml;
-
-                card.querySelector('[data-toggle-stop]').addEventListener('click', () => {
-                    expandedStopId = isOpen ? null : s.id;
-                    renderStops();
-                });
-
-                if (isOpen) {
-                    const syncHeaderPreview = () => {
-                        const tEl = card.querySelector('.tl-ed-stop-time');
-                        const nEl = card.querySelector('.tl-ed-stop-title');
-                        if (tEl) tEl.textContent = s.time || '--:--';
-                        if (nEl) {
-                            nEl.textContent = s.title || `未命名${getStopMeta(s.type).label}`;
-                            nEl.classList.toggle('empty', !s.title);
-                        }
-                        updateCostBar();
-                    };
-
-                    card.querySelectorAll('[data-set-type]').forEach((btn) => {
-                        btn.addEventListener('click', () => {
-                            const nextType = btn.dataset.setType;
-                            const nextMeta = getStopMeta(nextType);
-                            s.type = nextType;
-                            if (parseNonNegInt(s.estimatedCost) === '' && parseNonNegInt(s.actualCost) === '') {
-                                s.costCategory = nextMeta.defaultCostCat;
-                            }
-                            renderStops();
-                        });
-                    });
-
-                    card.querySelector('.st-time').addEventListener('input', (e) => {
-                        s.time = e.target.value;
-                        syncHeaderPreview();
-                    });
-                    card.querySelector('.st-remind').addEventListener('change', (e) => {
-                        s.remindBefore = Number(e.target.value);
-                    });
-                    card.querySelector('.st-title').addEventListener('input', (e) => {
-                        s.title = e.target.value;
-                        syncHeaderPreview();
-                    });
-
-                    const trIn = card.querySelector('.st-transport');
-                    if (trIn) {
-                        trIn.addEventListener('input', (e) => { s.transport = e.target.value; });
-                        card.querySelectorAll('.st-tr-chip').forEach((chip) => {
-                            chip.addEventListener('click', () => {
-                                s.transport = chip.dataset.tr;
-                                trIn.value = s.transport;
-                            });
-                        });
-                    }
-                    const trainIn = card.querySelector('.st-train');
-                    if (trainIn) trainIn.addEventListener('input', (e) => { s.trainNo = e.target.value; });
-
-                    card.querySelector('.st-est').addEventListener('input', (e) => {
-                        s.estimatedCost = parseNonNegInt(e.target.value);
-                        updateCostBar();
-                    });
-                    card.querySelector('.st-act').addEventListener('input', (e) => {
-                        s.actualCost = parseNonNegInt(e.target.value);
-                        updateCostBar();
-                    });
-                    card.querySelector('.st-costcat').addEventListener('change', (e) => {
-                        s.costCategory = e.target.value;
-                        updateCostBar();
-                    });
-                    card.querySelector('.st-note').addEventListener('input', (e) => {
-                        s.note = e.target.value;
-                    });
-
-                    card.querySelector('[data-stop-act="up"]').addEventListener('click', () => {
-                        if (idx > 0) {
-                            [draft.stops[idx - 1], draft.stops[idx]] = [draft.stops[idx], draft.stops[idx - 1]];
-                            renderStops();
-                        }
-                    });
-                    card.querySelector('[data-stop-act="down"]').addEventListener('click', () => {
-                        if (idx < draft.stops.length - 1) {
-                            [draft.stops[idx], draft.stops[idx + 1]] = [draft.stops[idx + 1], draft.stops[idx]];
-                            renderStops();
-                        }
-                    });
-                    card.querySelector('[data-stop-act="insert"]').addEventListener('click', () => {
-                        const created = makeNewStop(s);
-                        draft.stops.splice(idx + 1, 0, created);
-                        expandedStopId = created.id;
-                        renderStops();
-                    });
-                    card.querySelector('[data-stop-act="del"]').addEventListener('click', () => {
-                        draft.stops.splice(idx, 1);
-                        expandedStopId = null;
-                        renderStops();
-                    });
-                }
-
-                listEl.appendChild(card);
-            });
-
-            updateCostBar();
-        };
-
-        // 頂部表單綁定
-        overlay.querySelector('#tlPE_Close').addEventListener('click', closeOverlay);
-        overlay.addEventListener('click', (e) => { if (e.target === overlay) closeOverlay(); });
-
-        const travInput = overlay.querySelector('#tlPE_Travelers');
-        const setTravelers = (n) => {
-            draft.travelers = Math.max(1, Math.min(99, Math.round(Number(n) || 1)));
-            travInput.value = String(draft.travelers);
-            updateCostBar();
-        };
-        overlay.querySelector('#tlPE_TravMinus').addEventListener('click', () => setTravelers(draft.travelers - 1));
-        overlay.querySelector('#tlPE_TravPlus').addEventListener('click', () => setTravelers(draft.travelers + 1));
-        travInput.addEventListener('input', () => {
-            const v = Number(travInput.value);
-            if (Number.isFinite(v) && v >= 1) {
-                draft.travelers = Math.min(99, Math.round(v));
-                updateCostBar();
+        overlay.querySelector('#tlF_PickMedia').addEventListener('click', async () => {
+            const res = await openMediaPicker({ multiple: true, maxDim: 1600, quality: 0.82, title: '新增旅途照片' });
+            if (res && res.photos && res.photos.length) {
+                photos.push(...res.photos);
+                savedToPhone = false;
+                renderPhotos();
+                showToast(`已加入 ${res.photos.length} 張照片`);
             }
         });
 
-        overlay.querySelector('#tlPE_AddStop').addEventListener('click', () => {
-            const created = makeNewStop(draft.stops[draft.stops.length - 1]);
-            draft.stops.push(created);
-            expandedStopId = created.id;
-            renderStops();
-        });
-
-        overlay.querySelector('#tlPE_Save').addEventListener('click', async () => {
-            const date = overlay.querySelector('#tlPE_Date').value.trim();
-            const title = overlay.querySelector('#tlPE_Title').value.trim();
-            if (!date) return showToast('請選擇行程日期');
-            if (!title) return showToast('請輸入行程標題');
-
-            const cleanedStops = draft.stops.filter((s) =>
-                s.title.trim() || s.time.trim() || parseNonNegInt(s.estimatedCost) !== '' || parseNonNegInt(s.actualCost) !== ''
+        overlay.querySelector('#tlF_SaveAlbum').addEventListener('click', async () => {
+            if (!photos.length) return;
+            const dt = (overlay.querySelector('#tlF_DateTime').value || toDateTimeLocal(new Date())).replace(/[:T-]/g, '');
+            const ok = await savePhotosToDevice(
+                photos.map((dataUrl, i) => ({ dataUrl, filename: `AIRA_${dt}_${i + 1}.jpg` })),
+                { shareTitle: `旅途照片（${photos.length} 張）` }
             );
-
-            const saved = await savePlan({
-                ...draft,
-                id: isEdit ? draft.id : `plan_${date}_${Date.now()}`,
-                date,
-                title,
-                routeInfo: overlay.querySelector('#tlPE_Route').value.trim(),
-                notes: overlay.querySelector('#tlPE_Notes').value.trim(),
-                travelers: Math.max(1, Number(draft.travelers) || 1),
-                stops: cleanedStops
-            });
-
-            expandedPlanIds.add(saved.id);
-            closeOverlay();
-            renderTripsList(saved.id);
-            showToast(isEdit ? '已更新行程' : '已新增行程');
+            if (ok) {
+                savedToPhone = true;
+                renderPhotos();
+                if (isEdit) {
+                    await markLogsSaved([existingRec.id]);
+                    renderTimeline();
+                }
+                showToast('已匯出至手機相簿');
+            }
         });
 
-        const delBtn = overlay.querySelector('#tlPE_Delete');
+        overlay.querySelector('#tlFormSave').addEventListener('click', async () => {
+            const title = overlay.querySelector('#tlF_Title').value.trim();
+            const location = overlay.querySelector('#tlF_Location').value.trim();
+            const trip = overlay.querySelector('#tlF_Trip').value.trim();
+            const timestamp = overlay.querySelector('#tlF_DateTime').value || toDateTimeLocal(new Date());
+            const amount = parseNonNegInt(overlay.querySelector('#tlF_Amount').value);
+            const costCategory = overlay.querySelector('#tlF_CostCat').value;
+
+            if (trip) localStorage.setItem('aira_last_trip', trip);
+
+            try {
+                await saveLog({
+                    ...(isEdit ? existingRec : {}),
+                    id: isEdit ? existingRec.id : `rec_${Date.now()}`,
+                    title: title || location || '旅遊記事',
+                    location,
+                    timestamp,
+                    date: timestamp.slice(0, 10),
+                    trip,
+                    category: overlay.querySelector('#tlF_Category').value,
+                    amount,
+                    costCategory,
+                    memo: overlay.querySelector('#tlF_Memo').value.trim(),
+                    photo: photos[0] || '',
+                    photos: [...photos],
+                    savedToPhone,
+                    planId: isEdit ? (existingRec.planId || '') : (preset?.planId || ''),
+                    stopId: isEdit ? (existingRec.stopId || '') : (preset?.stopId || '')
+                });
+                closeActiveModal();
+                renderTimeline();
+                await refreshStorageNote();
+                showToast(isEdit ? '已更新記事' : '已儲存記事');
+            } catch (err) {
+                if (err && err.name === 'QuotaExceededError') {
+                    closeActiveModal();
+                    showToast('儲存空間已滿，請先整理舊照片');
+                    setBatchMode(true);
+                } else {
+                    alert('儲存失敗：' + (err?.message || err));
+                }
+            }
+        });
+
+        const delBtn = overlay.querySelector('#tlF_Delete');
         if (delBtn) {
             delBtn.addEventListener('click', async () => {
-                if (!confirm('確定要刪除這趟行程嗎？（已拍下的足跡記事會保留）')) return;
-                await deletePlan(draft.id);
-                expandedPlanIds.delete(draft.id);
-                closeOverlay();
-                renderTripsList();
-                showToast('已刪除行程');
+                if (!confirm('確定要刪除此筆記事嗎？')) return;
+                await deleteLog(existingRec.id);
+                closeActiveModal();
+                renderTimeline();
+                await refreshStorageNote();
+                showToast('已刪除記事');
             });
         }
 
-        renderStops();
-        renderEditorChecklist();
+        renderPhotos();
         document.body.appendChild(overlay);
-        activeOverlayEl = overlay;
+        activeModalEl = overlay;
+
+        if (!isEdit && !preset?.location) fillGeo();
     }
 
-    // ===== 渲染行程卡片清單 =====
-    function renderTripsList(focusId = '') {
-        const { plans, records } = getState();
-        const host = $('tlTripListHost');
-        host.innerHTML = '';
-
-        if (!plans.length) {
-            host.innerHTML = `
-                <div class="tl-empty">
-                    <div style="color:var(--tl-accent);">${iconSvg('calendar', 32)}</div>
-                    <div class="tl-empty-title">尚未建立任何行程</div>
-                    <div class="tl-empty-sub">你可以從空白單日行程自由規劃，或打開「範本靈感庫」挑選低山散步與城市美食提案。</div>
-                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:center;margin-top:0.25rem;">
-                        <button type="button" class="tl-btn primary" id="tlEmptyNewTrip">${iconSvg('plus', 15)}<span>空白建立</span></button>
-                        <button type="button" class="tl-btn soft" id="tlEmptyOpenTpl">${iconSvg('sparkles', 15)}<span>開啟範本靈感庫</span></button>
-                    </div>
-                </div>
-            `;
-            host.querySelector('#tlEmptyNewTrip').addEventListener('click', () => openPlanEditor(null));
-            host.querySelector('#tlEmptyOpenTpl').addEventListener('click', openTemplateDrawer);
-            return;
-        }
-
-        let focusEl = null;
-
-        plans.forEach((plan) => {
-            const stops = plan.stops || [];
-            const doneCount = stops.filter((s) => s.done).length;
-            const cost = calcPlanCosts(plan);
-            const hasChecklist = Boolean(plan.checklist && plan.checklist.enabled);
-            const gearItems = hasChecklist ? (plan.checklist.items || []) : [];
-            const gearDone = gearItems.filter((g) => g.checked).length;
-            const isExpanded = expandedPlanIds.has(plan.id);
-            const dayLogs = records.filter((r) => r.date === plan.date);
-
-            const card = document.createElement('article');
-            card.className = `tl-trip-card${isExpanded ? ' expanded' : ''}${focusId === plan.id ? ' is-focus' : ''}`;
-
-            const catPills = COST_CATEGORIES
-                .filter((k) => cost.byCategory[k] > 0)
-                .map((k) => `<span class="tl-pill">${k} ${formatMoney(cost.byCategory[k])}</span>`)
-                .join('');
-
-            const stopsHtml = stops.length
-                ? stops.map((s) => {
-                    const meta = getStopMeta(s.type);
-                    const trText = s.type === 'transport' ? [s.transport, s.trainNo].filter(Boolean).join(' · ') : '';
-                    const act = parseNonNegInt(s.actualCost);
-                    const est = parseNonNegInt(s.estimatedCost);
-                    const eff = act !== '' ? act : est;
-                    const linkedLogs = dayLogs.filter((r) => r.stopId === s.id);
-                    const linkedPhotoCount = linkedLogs.reduce((acc, r) => acc + getRecordPhotos(r).length, 0);
-
-                    return `
-                        <div class="tl-stop-card${s.done ? ' is-done' : ''}" data-stop-id="${esc(s.id)}">
-                            <button type="button" class="tl-stop-check" title="標記完成" aria-label="標記完成">
-                                ${iconSvg(s.done ? 'checkCircle' : 'circle', 20)}
-                            </button>
-                            <div class="tl-stop-content">
-                                <div class="tl-stop-head-line">
-                                    <span class="tl-stop-time">${esc(s.time || '--:--')}</span>
-                                    <span style="color:var(--tl-muted);display:inline-flex;">${iconSvg(meta.icon, 15)}</span>
-                                    <span class="tl-stop-name">${esc(s.title || `未命名${meta.label}`)}</span>
-                                </div>
-                                ${trText ? `<div class="tl-stop-transport-pill">${iconSvg('train', 13)}<span>${esc(trText)}</span></div>` : ''}
-                                ${s.note ? `<div class="tl-stop-desc">${esc(s.note)}</div>` : ''}
-                                <div class="tl-stop-tags">
-                                    ${eff !== '' ? `<span class="tl-pill cost">${s.costCategory} ${formatMoney(eff)}${act !== '' ? '（實支）' : '（估）'}</span>` : ''}
-                                    ${Number(s.remindBefore || 0) > 0 ? `<span class="tl-pill">${iconSvg('clock', 11)}<span>前 ${s.remindBefore} 分提醒</span></span>` : ''}
-                                    ${linkedLogs.length ? `<span class="tl-pill saved">${iconSvg('image', 11)}<span>已記 ${linkedLogs.length} 筆${linkedPhotoCount ? ` · ${linkedPhotoCount} 張` : ''}</span></span>` : ''}
-                                </div>
-                            </div>
-                            <button type="button" class="tl-btn soft sm" data-stop-log="${esc(s.id)}" title="為此站新增足跡記事">
-                                ${iconSvg('camera', 14)}
-                                <span>記事</span>
-                            </button>
-                        </div>
-                    `;
-                }).join('')
-                : `<div style="font-size:0.84rem;color:var(--tl-muted);padding:0.5rem 0;">尚未加入站點，點上方「編輯」自由新增。</div>`;
-
-            card.innerHTML = `
-                <div class="tl-trip-head">
-                    <div class="tl-trip-head-main">
-                        <div class="tl-trip-date">
-                            ${iconSvg('calendar', 14)}
-                            <span>${esc(formatDayHeader(plan.date))}</span>
-                        </div>
-                        <div class="tl-trip-title">${esc(plan.title)}</div>
-                        ${plan.routeInfo ? `<div class="tl-trip-sub">${esc(plan.routeInfo)}</div>` : ''}
-                        <div class="tl-trip-badges">
-                            <span class="tl-pill">${doneCount} / ${stops.length} 站</span>
-                            <span class="tl-pill">${iconSvg('users', 11)}<span>${cost.travelers} 人</span></span>
-                            ${cost.hasAny ? `<span class="tl-pill cost">${formatMoney(cost.total)}${cost.travelers > 1 ? ` · 均攤 ${formatMoney(cost.perPerson)}` : ''}</span>` : ''}
-                            ${hasChecklist ? `<span class="tl-pill saved">${iconSvg('backpack', 11)}<span>裝備 ${gearDone}/${gearItems.length}</span></span>` : ''}
-                        </div>
-                    </div>
-                    <span class="tl-trip-chev">${iconSvg('chevronDown', 18)}</span>
-                </div>
-
-                <div class="tl-trip-body">
-                    <div class="tl-trip-action-row">
-                        <button type="button" class="tl-btn soft sm" data-act="edit">${iconSvg('edit', 14)}<span>編輯</span></button>
-                        <button type="button" class="tl-btn sm" data-act="gear">${iconSvg('backpack', 14)}<span>${hasChecklist ? `裝備 (${gearDone}/${gearItems.length})` : '加入裝備'}</span></button>
-                        <button type="button" class="tl-btn sm" data-act="share">${iconSvg('share', 14)}<span>文字分享</span></button>
-                        <button type="button" class="tl-btn sm" data-act="ics">${iconSvg('clock', 14)}<span>行事曆 .ics</span></button>
-                        <button type="button" class="tl-btn sm" data-act="copy">${iconSvg('copy', 14)}<span>複製改期</span></button>
-                    </div>
-
-                    ${cost.hasAny ? `
-                        <div class="tl-cost-strip">
-                            <div class="tl-cost-top">
-                                <span style="display:inline-flex;align-items:center;gap:0.35rem;font-weight:700;color:var(--tl-ink-soft);">
-                                    ${iconSvg('wallet', 15)}
-                                    <span>總花費</span>
-                                </span>
-                                <span class="tl-cost-total">${formatMoney(cost.total)}</span>
-                            </div>
-                            <div class="tl-cost-top">
-                                <span style="font-size:0.78rem;color:var(--tl-muted);">同行 ${cost.travelers} 人</span>
-                                <span class="tl-cost-split">每人均攤 ${formatMoney(cost.perPerson)}</span>
-                            </div>
-                            ${catPills ? `<div class="tl-cost-cats">${catPills}</div>` : ''}
-                        </div>
-                    ` : ''}
-
-                    ${plan.notes ? `<div class="tl-trip-note">${esc(plan.notes)}</div>` : ''}
-
-                    <div class="tl-stop-timeline">${stopsHtml}</div>
-                </div>
-            `;
-
-            card.querySelector('.tl-trip-head').addEventListener('click', () => {
-                if (expandedPlanIds.has(plan.id)) expandedPlanIds.delete(plan.id);
-                else expandedPlanIds.add(plan.id);
-                card.classList.toggle('expanded', expandedPlanIds.has(plan.id));
-            });
-
-            card.querySelector('[data-act="edit"]').addEventListener('click', () => openPlanEditor(plan));
-            card.querySelector('[data-act="gear"]').addEventListener('click', () => openPlanChecklistModal(plan));
-            card.querySelector('[data-act="share"]').addEventListener('click', () => sharePlanText(plan));
-            card.querySelector('[data-act="ics"]').addEventListener('click', () => exportPlanToICS(plan));
-            card.querySelector('[data-act="copy"]').addEventListener('click', async () => {
-                const newDate = prompt('請輸入複製後的新日期（格式 YYYY-MM-DD）：', toDateStr(new Date()));
-                if (newDate === null) return;
-                const trimmed = newDate.trim();
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-                    showToast('日期格式請輸入 YYYY-MM-DD');
-                    return;
-                }
-                const clone = JSON.parse(JSON.stringify(plan));
-                clone.id = `plan_${trimmed}_${Date.now()}`;
-                clone.date = trimmed;
-                clone.stops = (clone.stops || []).map((s, i) => ({ ...s, id: `st_${Date.now()}_${i}`, done: false }));
-                if (clone.checklist && Array.isArray(clone.checklist.items)) {
-                    clone.checklist.items = clone.checklist.items.map((it) => ({ ...it, checked: false }));
-                }
-                const saved = await savePlan(clone);
-                expandedPlanIds.add(saved.id);
-                renderTripsList(saved.id);
-                showToast(`已複製行程至 ${trimmed}`);
-            });
-
-            card.querySelectorAll('.tl-stop-card').forEach((rowEl) => {
-                const sid = rowEl.dataset.stopId;
-                const stopObj = stops.find((s) => s.id === sid);
-                if (!stopObj) return;
-
-                rowEl.querySelector('.tl-stop-check').addEventListener('click', async () => {
-                    stopObj.done = !stopObj.done;
-                    await savePlan(plan);
-                    renderTripsList();
-                });
-
-                rowEl.querySelector('[data-stop-log]').addEventListener('click', () => {
-                    const meta = getStopMeta(stopObj.type);
-                    openQuickLog({
-                        title: stopObj.title,
-                        location: stopObj.title,
-                        trip: plan.title,
-                        category: meta.defaultLogCat,
-                        costCategory: stopObj.costCategory || meta.defaultCostCat,
-                        dateStr: plan.date,
-                        timeStr: stopObj.time,
-                        planId: plan.id,
-                        stopId: stopObj.id
-                    });
-                });
-            });
-
-            if (focusId && plan.id === focusId) focusEl = card;
-            host.appendChild(card);
+    // ===== 事件綁定 =====
+    stageEl.querySelectorAll('.tl-scope-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            filterMode = btn.dataset.scope;
+            renderTimeline();
         });
-
-        if (focusEl) {
-            setTimeout(() => focusEl.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-        }
-    }
-
-    // ===== 工具列事件綁定 =====
-    $('tlTripNew').addEventListener('click', () => openPlanEditor(null));
-    $('tlTripTemplates').addEventListener('click', openTemplateDrawer);
-
-    $('tlTripExport').addEventListener('click', () => {
-        const { plans } = getState();
-        if (!plans.length) return showToast('目前沒有可匯出的行程');
-        const blob = new Blob([JSON.stringify(plans, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `AIRA_行程備份_${toDateStr(new Date())}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        showToast(`已匯出 ${plans.length} 趟行程 JSON`);
     });
 
-    $('tlTripImport').addEventListener('click', () => $('tlTripFileInput').click());
-    $('tlTripFileInput').addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const text = await file.text();
-            const parsed = JSON.parse(text);
-            const arr = Array.isArray(parsed) ? parsed : [parsed];
-            let count = 0;
-            let firstId = '';
-            for (const raw of arr) {
-                if (raw && raw.date && raw.title) {
-                    const saved = await savePlan({
-                        ...raw,
-                        id: raw.id || `plan_${raw.date}_${Date.now()}_${count}`
-                    });
-                    if (!firstId) firstId = saved.id;
-                    count++;
-                }
-            }
-            if (!count) {
-                showToast('檔案中未找到有效的行程資料（需包含 date 與 title）');
-            } else {
-                expandedPlanIds.add(firstId);
-                renderTripsList(firstId);
-                showToast(`已成功匯入 ${count} 趟行程`);
-            }
-        } catch (err) {
-            alert('JSON 格式有誤，匯入失敗：' + (err?.message || err));
-        } finally {
-            e.target.value = '';
+    $('tlStepPrev').addEventListener('click', () => {
+        if (filterMode === 'day') {
+            selectedDate.setDate(selectedDate.getDate() - 1);
+            viewDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+        } else {
+            viewDate.setMonth(viewDate.getMonth() - 1);
+        }
+        renderTimeline();
+    });
+    $('tlStepNext').addEventListener('click', () => {
+        if (filterMode === 'day') {
+            selectedDate.setDate(selectedDate.getDate() + 1);
+            viewDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+        } else {
+            viewDate.setMonth(viewDate.getMonth() + 1);
+        }
+        renderTimeline();
+    });
+    $('tlOpenCalBtn').addEventListener('click', openCalendarModal);
+
+    $('tlToggleSearch').addEventListener('click', () => {
+        searchOpen = !searchOpen;
+        $('tlSearchBox').classList.toggle('open', searchOpen);
+        if (searchOpen) $('tlSearchInput').focus();
+        else if (searchQuery) {
+            searchQuery = '';
+            $('tlSearchInput').value = '';
+            renderTimeline();
         }
     });
+    $('tlSearchInput').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderTimeline();
+    });
+    $('tlClearSearch').addEventListener('click', () => {
+        searchQuery = '';
+        $('tlSearchInput').value = '';
+        searchOpen = false;
+        $('tlSearchBox').classList.remove('open');
+        renderTimeline();
+    });
 
-    renderTripsList(opts.focusPlanId || '');
+    $('tlBtnExportPhotos').addEventListener('click', openExportModal);
+    $('tlBtnOrganize').addEventListener('click', () => setBatchMode(!batchMode));
+    $('tlLowCleanBtn').addEventListener('click', () => setBatchMode(true));
+    $('tlBatchDone').addEventListener('click', () => setBatchMode(false));
+    $('tlBatchAll').addEventListener('click', () => {
+        if (selectedIds.size === currentVisibleIds.length) selectedIds.clear();
+        else currentVisibleIds.forEach((id) => selectedIds.add(id));
+        $('tlBatchInfo').textContent = `已選 ${selectedIds.size} 筆`;
+        renderTimeline();
+    });
+    $('tlBatchSave').addEventListener('click', async () => {
+        if (!selectedIds.size) return showToast('請先勾選記事');
+        const targets = getState().records.filter((r) => selectedIds.has(r.id));
+        const items = [];
+        targets.forEach((r) => {
+            const ts = (r.timestamp || '').replace(/[:T-]/g, '');
+            getRecordPhotos(r).forEach((dataUrl, i) => {
+                items.push({ dataUrl, filename: `AIRA_${ts}_${items.length + 1}_${i + 1}.jpg` });
+            });
+        });
+        if (!items.length) return showToast('勾選的記事中沒有照片');
+        const ok = await savePhotosToDevice(items, { shareTitle: `旅遊照片（${items.length} 張）` });
+        if (ok) {
+            await markLogsSaved(targets.map((r) => r.id));
+            setBatchMode(false);
+            showToast(`已匯出 ${items.length} 張照片`);
+        }
+    });
+    $('tlBatchDel').addEventListener('click', async () => {
+        if (!selectedIds.size) return showToast('請先勾選要刪除的記事');
+        if (!confirm(`確定要刪除已勾選的 ${selectedIds.size} 筆記事嗎？`)) return;
+        await deleteLogs([...selectedIds]);
+        setBatchMode(false);
+        await refreshStorageNote();
+        showToast('已完成清理');
+    });
+
+    $('tlFabAdd').addEventListener('click', () => openForm(null));
+
+    const onNetChange = () => refreshStorageNote();
+    window.addEventListener('online', onNetChange);
+    window.addEventListener('offline', onNetChange);
+
+    renderTimeline();
+    await refreshStorageNote();
 
     return {
+        openForm,
         cleanup: () => {
-            closeOverlay();
+            closeActiveModal();
+            window.removeEventListener('online', onNetChange);
+            window.removeEventListener('offline', onNetChange);
         }
     };
 }

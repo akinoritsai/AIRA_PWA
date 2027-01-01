@@ -1,9 +1,10 @@
-// modules/travel-log/timeline.js - 【足跡】摘要卡、雜誌感時間軸、大圖檢視、原生相機記事表單
+// modules/travel-log/timeline.js - 【足跡】摘要卡、雜誌感時間軸、大圖檢視、明信片分享圖卡
 import { iconSvg } from '../../core/icons.js';
 import { openMediaPicker, savePhotosToDevice } from '../../core/media/media.js';
 
 const BATCH_SIZE = 15;
 const LOG_CATEGORIES = ['景點', '美食', '交通', '住宿', '散步', '其他'];
+const SHARE_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>`;
 
 function detectLocationText() {
     return new Promise((resolve) => {
@@ -29,6 +30,213 @@ function detectLocationText() {
             { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
         );
     });
+}
+
+function loadCardImage(src) {
+    return new Promise((resolve) => {
+        if (!src) return resolve(null);
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+    });
+}
+
+function wrapCardLines(ctx, text, maxWidth, maxLines = 8) {
+    const clean = String(text || '').replace(/\r/g, '');
+    if (!clean.trim()) return [];
+    const result = [];
+    for (const para of clean.split('\n')) {
+        if (!para.trim()) {
+            if (result.length && result.length < maxLines) result.push('');
+            continue;
+        }
+        let line = '';
+        for (const ch of para) {
+            if (ctx.measureText(line + ch).width > maxWidth && line) {
+                result.push(line);
+                line = ch;
+                if (result.length >= maxLines) break;
+            } else {
+                line += ch;
+            }
+        }
+        if (line && result.length < maxLines) result.push(line);
+        if (result.length >= maxLines) break;
+    }
+    if (result.length === maxLines && clean.replace(/\n/g, '').length > result.join('').length) {
+        const last = result[maxLines - 1];
+        result[maxLines - 1] = last.length > 2 ? `${last.slice(0, -1)}…` : last;
+    }
+    return result;
+}
+
+function drawCardRoundRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+}
+
+function drawCardImgCover(ctx, img, x, y, w, h, r = 16) {
+    ctx.save();
+    drawCardRoundRect(ctx, x, y, w, h, r);
+    ctx.clip();
+    const imgRatio = img.width / img.height;
+    const boxRatio = w / h;
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
+    if (imgRatio > boxRatio) {
+        sw = img.height * boxRatio;
+        sx = (img.width - sw) / 2;
+    } else {
+        sh = img.width / boxRatio;
+        sy = (img.height - sh) / 2;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+    ctx.restore();
+}
+
+async function buildPostcardDataUrl({ photo, title, location, timestamp, category, amount, memo, trip }) {
+    const W = 1080;
+    const OUTER = 44;
+    const INNER_PAD = 44;
+    const CARD_W = W - OUTER * 2;
+    const CONTENT_W = CARD_W - INNER_PAD * 2;
+    const SERIF = '"Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif';
+    const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif';
+
+    const img = await loadCardImage(photo);
+    const mCtx = document.createElement('canvas').getContext('2d');
+
+    const displayTitle = title || location || '旅途隨手記';
+    const displayTime = (timestamp || '').replace('T', ' ').slice(0, 16);
+
+    mCtx.font = `700 44px ${SERIF}`;
+    const titleLines = wrapCardLines(mCtx, displayTitle, CONTENT_W, 3);
+
+    mCtx.font = `600 24px ${SANS}`;
+    const locLines = location ? wrapCardLines(mCtx, `地點：${location}`, CONTENT_W, 2) : [];
+
+    mCtx.font = `400 28px ${SANS}`;
+    const memoLines = memo ? wrapCardLines(mCtx, memo, CONTENT_W, 8) : [];
+
+    const photoH = img ? 640 : 0;
+    let cardH = INNER_PAD;
+    if (photoH) cardH += photoH + 38;
+    cardH += 44;
+    cardH += titleLines.length * 58 + 14;
+    if (locLines.length) cardH += locLines.length * 36 + 14;
+    if (memoLines.length) cardH += 16 + memoLines.length * 44 + 20;
+    cardH += 78 + INNER_PAD;
+
+    const H = cardH + OUTER * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = Math.ceil(H);
+    const ctx = canvas.getContext('2d');
+
+    // 外層溫潤紙張底色
+    ctx.fillStyle = '#f6f2e9';
+    ctx.fillRect(0, 0, W, canvas.height);
+
+    // 內層白色明信片卡片
+    drawCardRoundRect(ctx, OUTER, OUTER, CARD_W, cardH, 28);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#dfd8ca';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const X = OUTER + INNER_PAD;
+    let y = OUTER + INNER_PAD;
+
+    // 1. 主照片
+    if (img) {
+        drawCardImgCover(ctx, img, X, y, CONTENT_W, photoH, 18);
+        y += photoH + 40;
+    }
+
+    // 2. 分類膠囊 ＋ 花費 ＋ 時間
+    const tagText = category || '景點';
+    ctx.font = `700 22px ${SANS}`;
+    const tagW = ctx.measureText(tagText).width + 36;
+    drawCardRoundRect(ctx, X, y - 24, tagW, 38, 19);
+    ctx.fillStyle = '#e8f0ec';
+    ctx.fill();
+    ctx.fillStyle = '#2a5c4e';
+    ctx.fillText(tagText, X + 18, y + 3);
+
+    if (amount !== '' && Number(amount) > 0) {
+        const amtText = `NT$ ${Number(amount).toLocaleString()}`;
+        const amtX = X + tagW + 14;
+        const amtW = ctx.measureText(amtText).width + 32;
+        drawCardRoundRect(ctx, amtX, y - 24, amtW, 38, 19);
+        ctx.fillStyle = '#faf3e6';
+        ctx.fill();
+        ctx.fillStyle = '#9a6b2f';
+        ctx.fillText(amtText, amtX + 16, y + 3);
+    }
+
+    if (displayTime) {
+        ctx.fillStyle = '#78716c';
+        ctx.font = `600 22px ${SANS}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(displayTime, X + CONTENT_W, y + 3);
+        ctx.textAlign = 'left';
+    }
+    y += 50;
+
+    // 3. 標題
+    ctx.fillStyle = '#1c1917';
+    ctx.font = `700 44px ${SERIF}`;
+    titleLines.forEach((ln) => {
+        ctx.fillText(ln, X, y);
+        y += 58;
+    });
+
+    // 4. 地點
+    if (locLines.length) {
+        y += 4;
+        ctx.fillStyle = '#2a5c4e';
+        ctx.font = `600 24px ${SANS}`;
+        locLines.forEach((ln) => {
+            ctx.fillText(ln, X, y);
+            y += 36;
+        });
+    }
+
+    // 5. 旅途筆記
+    if (memoLines.length) {
+        y += 18;
+        ctx.fillStyle = '#57534e';
+        ctx.font = `400 28px ${SANS}`;
+        memoLines.forEach((ln) => {
+            ctx.fillText(ln, X, y);
+            y += 44;
+        });
+    }
+
+    // 6. 明信片底線與落款
+    const footY = OUTER + cardH - INNER_PAD - 12;
+    ctx.strokeStyle = '#e7e4dc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(X, footY - 38);
+    ctx.lineTo(X + CONTENT_W, footY - 38);
+    ctx.stroke();
+
+    ctx.fillStyle = '#78716c';
+    ctx.font = `600 21px ${SANS}`;
+    ctx.fillText(trip || 'AIRA TRAVEL JOURNAL', X, footY);
+    ctx.textAlign = 'right';
+    ctx.fillText('AIRA 旅遊手帳', X + CONTENT_W, footY);
+    ctx.textAlign = 'left';
+
+    return canvas.toDataURL('image/png');
 }
 
 export async function mountTimeline(stageEl, shared, opts = {}) {
@@ -66,7 +274,6 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
     let selectedIds = new Set();
     let currentVisibleIds = [];
 
-    // 表單與彈窗引用（掛載於 stageEl 內，切換分頁時會自動清除）
     let activeModalEl = null;
 
     stageEl.innerHTML = `
@@ -212,7 +419,6 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
         const monthPrefix = `${y}-${pad(m + 1)}`;
         const selStr = toDateStr(selectedDate);
 
-        // 更新控制條狀態
         stageEl.querySelectorAll('.tl-scope-pill').forEach((btn) => {
             btn.classList.toggle('active', btn.dataset.scope === filterMode);
         });
@@ -227,7 +433,6 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
             ? plans.filter((p) => p.date === selStr)
             : plans.filter((p) => p.date.startsWith(monthPrefix));
 
-        // 摘要統計
         const daySet = new Set([
             ...scopeRecs.map((r) => r.date),
             ...scopePlans.map((p) => p.date)
@@ -251,7 +456,6 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
         $('tlKpiPlaces').textContent = `${placeSet.size} 處`;
         $('tlKpiCost').textContent = formatMoney(totalCost);
 
-        // 搜尋過濾
         let visibleRecs = scopeRecs;
         let visiblePlans = scopePlans;
         const q = searchQuery.trim().toLowerCase();
@@ -278,7 +482,7 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
                 <div class="tl-empty">
                     <div style="color:var(--tl-accent);">${iconSvg('camera', 30)}</div>
                     <div class="tl-empty-title">${q ? '找不到符合的旅途記憶' : '這段期間尚無足跡紀錄'}</div>
-                    <div class="tl-empty-sub">${q ? '試試其他關鍵字，或清除搜尋條件。' : '按下右下角「記一筆」用原生相機留住光影，或切換到「行程」規劃下一趟散步。'}</div>
+                    <div class="tl-empty-sub">${q ? '試試其他關鍵字，或清除搜尋條件。' : '按下右下角「記一筆」留住光影，或切換到「行程」規劃下一趟散步。'}</div>
                     ${q ? '' : `<button type="button" class="tl-btn primary" id="tlEmptyAdd">${iconSvg('plus', 15)}<span>新增第一筆記事</span></button>`}
                 </div>
             `;
@@ -320,7 +524,6 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
                 </div>
             `;
 
-            // 若當日有預定行程，顯示精簡連動條（點選直接切換至行程分頁）
             dayPlans.forEach((plan) => {
                 const cost = calcPlanCosts(plan);
                 const doneCount = (plan.stops || []).filter((s) => s.done).length;
@@ -688,7 +891,7 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
         activeModalEl = mask;
     }
 
-    // ===== 記事新增／編輯表單（原生相機 + 多圖壓縮 + 零橫向溢出）=====
+    // ===== 記事新增／編輯表單（拍照選圖 + 明信片分享圖卡）=====
     function openForm(existingRec = null, preset = null) {
         closeActiveModal();
         const now = new Date();
@@ -773,15 +976,15 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
 
                     <div class="tl-form-card">
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
-                            <span style="font-size:0.84rem;font-weight:700;color:var(--tl-ink-soft);" id="tlF_PhotoLabel">照片（0 張）</span>
-                            <button type="button" class="tl-btn soft sm" id="tlF_SaveAlbum" style="display:none;">
-                                ${iconSvg('download', 14)}
-                                <span>存入手機相簿</span>
+                            <span style="font-size:0.84rem;font-weight:700;color:var(--tl-ink-soft);" id="tlF_PhotoLabel">照片（尚未加入）</span>
+                            <button type="button" class="tl-btn soft sm" id="tlF_ShareCard">
+                                ${SHARE_SVG}
+                                <span>分享圖卡</span>
                             </button>
                         </div>
                         <button type="button" class="tl-photo-drop" id="tlF_PickMedia">
                             ${iconSvg('camera', 19)}
-                            <span>原生相機拍照或從相簿多選</span>
+                            <span>拍照 / 選擇照片</span>
                         </button>
                         <div id="tlF_PhotoGrid" class="tl-photo-grid"></div>
                     </div>
@@ -799,11 +1002,8 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
         const renderPhotos = () => {
             const grid = overlay.querySelector('#tlF_PhotoGrid');
             const label = overlay.querySelector('#tlF_PhotoLabel');
-            const saveBtn = overlay.querySelector('#tlF_SaveAlbum');
 
             label.textContent = photos.length ? `照片（${photos.length} 張 · 已自動最佳化）` : '照片（尚未加入）';
-            saveBtn.style.display = photos.length ? 'inline-flex' : 'none';
-            saveBtn.querySelector('span').textContent = savedToPhone ? '已存相簿（可重存）' : '存入手機相簿';
 
             grid.innerHTML = '';
             photos.forEach((src, idx) => {
@@ -814,7 +1014,6 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
                     <button type="button" class="tl-photo-rm" title="移除這張照片" aria-label="移除這張照片">${iconSvg('x', 13)}</button>
                 `;
                 cell.querySelector('img').addEventListener('click', () => {
-                    // 暫時以獨立大圖檢視（不關掉表單）
                     const previewBox = document.createElement('div');
                     previewBox.className = 'tl-lightbox';
                     previewBox.innerHTML = `
@@ -863,21 +1062,43 @@ export async function mountTimeline(stageEl, shared, opts = {}) {
             }
         });
 
-        overlay.querySelector('#tlF_SaveAlbum').addEventListener('click', async () => {
-            if (!photos.length) return;
-            const dt = (overlay.querySelector('#tlF_DateTime').value || toDateTimeLocal(new Date())).replace(/[:T-]/g, '');
-            const ok = await savePhotosToDevice(
-                photos.map((dataUrl, i) => ({ dataUrl, filename: `AIRA_${dt}_${i + 1}.jpg` })),
-                { shareTitle: `旅途照片（${photos.length} 張）` }
-            );
-            if (ok) {
-                savedToPhone = true;
-                renderPhotos();
-                if (isEdit) {
-                    await markLogsSaved([existingRec.id]);
-                    renderTimeline();
-                }
-                showToast('已匯出至手機相簿');
+        overlay.querySelector('#tlF_ShareCard').addEventListener('click', async () => {
+            const btn = overlay.querySelector('#tlF_ShareCard');
+            const oldHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.querySelector('span').textContent = '產生圖卡中...';
+
+            try {
+                const title = overlay.querySelector('#tlF_Title').value.trim();
+                const location = overlay.querySelector('#tlF_Location').value.trim();
+                const timestamp = overlay.querySelector('#tlF_DateTime').value || toDateTimeLocal(new Date());
+                const category = overlay.querySelector('#tlF_Category').value;
+                const amount = parseNonNegInt(overlay.querySelector('#tlF_Amount').value);
+                const memo = overlay.querySelector('#tlF_Memo').value.trim();
+                const trip = overlay.querySelector('#tlF_Trip').value.trim();
+
+                const dataUrl = await buildPostcardDataUrl({
+                    photo: photos[0] || '',
+                    title,
+                    location,
+                    timestamp,
+                    category,
+                    amount,
+                    memo,
+                    trip
+                });
+
+                const dt = timestamp.replace(/[:T-]/g, '');
+                const ok = await savePhotosToDevice(
+                    [{ dataUrl, filename: `AIRA_明信片_${dt}.png` }],
+                    { shareTitle: title || location || '旅途明信片' }
+                );
+                if (ok) showToast('已產生分享圖卡');
+            } catch (err) {
+                alert('產生圖卡失敗：' + (err?.message || err));
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = oldHtml;
             }
         });
 
