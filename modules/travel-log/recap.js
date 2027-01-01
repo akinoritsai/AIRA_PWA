@@ -1,6 +1,8 @@
-// modules/travel-log/recap.js - 【回顧】多日勾選、雙版面雜誌預覽、序言自動生成、AI素材複製、Canvas 高解析直式長圖匯出
+// modules/travel-log/recap.js - 【回顧】多日勾選、雙版面雜誌預覽、一鍵分享雜誌長圖與文字行程
 import { iconSvg } from '../../core/icons.js';
 import { savePhotosToDevice } from '../../core/media/media.js';
+
+const SHARE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>`;
 
 const THEMES = {
     sanpo: {
@@ -211,7 +213,7 @@ function injectRecapStyles() {
             padding: 0.68rem 0.9rem;
         }
 
-        /* 雜誌預覽卡片（即時反映雙版面氛圍） */
+        /* 雜誌預覽卡片 */
         .tl-mag {
             border-radius: 1.05rem;
             overflow: hidden;
@@ -382,7 +384,6 @@ function injectRecapStyles() {
             display: inline-flex;
         }
 
-        /* 每日亮點 */
         .tl-mag-day {
             display: flex;
             flex-direction: column;
@@ -563,7 +564,6 @@ export async function mountRecap(stageEl, shared) {
 
     const { records, plans } = getState();
 
-    // 依日期彙整所有可勾選的天數（合併行程與隨手記事）
     const dayMap = new Map();
     const ensureDay = (iso) => {
         if (!dayMap.has(iso)) {
@@ -584,7 +584,6 @@ export async function mountRecap(stageEl, shared) {
 
     const allDays = Array.from(dayMap.values()).sort((a, b) => b.date.localeCompare(a.date));
 
-    // 狀態：預設自動勾選最近最多 5 天，讓使用者一進來就有即時預覽
     let selectedDates = new Set(allDays.slice(0, Math.min(5, allDays.length)).map((d) => d.date));
     let themeKey = 'sanpo';
     let customTitle = '';
@@ -596,7 +595,7 @@ export async function mountRecap(stageEl, shared) {
             <div class="tl-empty">
                 <div style="color:var(--tl-accent);">${iconSvg('bookOpen', 34)}</div>
                 <div class="tl-empty-title">還沒有可編排的旅途記憶</div>
-                <div class="tl-empty-sub">先在「足跡」記下幾張照片，或在「行程」建立一趟散步路線，就能一鍵生成雜誌風回顧與長圖。</div>
+                <div class="tl-empty-sub">先在「足跡」記下幾張照片，或在「行程」建立一趟散步路線，就能一鍵生成雜誌風回顧與分享長圖。</div>
             </div>
         `;
         return { cleanup: () => { } };
@@ -644,15 +643,15 @@ export async function mountRecap(stageEl, shared) {
                 </div>
             </section>
 
-            <!-- 2. 匯出與 AI 潤飾操作列 -->
+            <!-- 2. 一鍵分享操作列 -->
             <div class="tl-recap-bar">
                 <button type="button" class="tl-btn primary" id="tlRcExportPng">
-                    ${iconSvg('download', 16)}
-                    <span>匯出高解析雜誌長圖（PNG）</span>
+                    ${SHARE_SVG}
+                    <span>分享雜誌長圖</span>
                 </button>
-                <button type="button" class="tl-btn soft" id="tlRcCopyAi">
+                <button type="button" class="tl-btn soft" id="tlRcCopyText">
                     ${iconSvg('copy', 16)}
-                    <span>複製 AI 遊記素材</span>
+                    <span>複製文字行程</span>
                 </button>
             </div>
 
@@ -663,11 +662,10 @@ export async function mountRecap(stageEl, shared) {
 
     const $ = (id) => stageEl.querySelector(`#${id}`);
 
-    // ===== 資料彙整引擎 =====
     function buildRecapModel() {
         const picked = allDays
             .filter((d) => selectedDates.has(d.date))
-            .sort((a, b) => a.date.localeCompare(b.date)); // 回顧按時間正序排列
+            .sort((a, b) => a.date.localeCompare(b.date));
 
         const allPhotos = [];
         const routeNodes = [];
@@ -746,7 +744,6 @@ export async function mountRecap(stageEl, shared) {
             };
         });
 
-        // 自動標題
         let autoTitle = '旅途手帳回顧';
         if (picked.length === 1) {
             autoTitle = daySummaries[0].headline;
@@ -764,7 +761,6 @@ export async function mountRecap(stageEl, shared) {
                 ? formatDayHeader(picked[0].date)
                 : `${picked[0].date.replace(/-/g, '.')} — ${picked[picked.length - 1].date.replace(/-/g, '.')}`;
 
-        // 依資料自動組成有溫度序言
         const spotSample = routeNodes.slice(0, 3).join('、');
         let autoPreface = '';
         if (picked.length) {
@@ -778,7 +774,6 @@ export async function mountRecap(stageEl, shared) {
             }
         }
 
-        // 確保封面圖仍有效
         if (selectedCoverSrc && !allPhotos.some((p) => p.src === selectedCoverSrc)) {
             selectedCoverSrc = '';
         }
@@ -797,7 +792,6 @@ export async function mountRecap(stageEl, shared) {
         };
     }
 
-    // ===== 渲染日期勾選清單 =====
     function renderDayPicker() {
         $('tlRcCount').textContent = String(selectedDates.size);
         const listEl = $('tlRcDayList');
@@ -831,13 +825,11 @@ export async function mountRecap(stageEl, shared) {
         });
     }
 
-    // ===== 渲染雜誌即時預覽 =====
     function renderPreview() {
         const model = buildRecapModel();
         const theme = THEMES[themeKey] || THEMES.sanpo;
         const host = $('tlRcPreviewHost');
 
-        // 封面挑選條
         const coverWrap = $('tlRcCoverWrap');
         const coverStrip = $('tlRcCoverStrip');
         if (model.allPhotos.length > 1) {
@@ -864,7 +856,7 @@ export async function mountRecap(stageEl, shared) {
                 <div class="tl-empty">
                     <div style="color:var(--tl-muted);">${iconSvg('bookOpen', 28)}</div>
                     <div class="tl-empty-title">請至少勾選一天以生成回顧</div>
-                    <div class="tl-empty-sub">勾選上方 1 至多天行程與記事，即可即時預覽雜誌版面並匯出長圖。</div>
+                    <div class="tl-empty-sub">勾選上方 1 至多天行程與記事，即可即時預覽雜誌版面並分享長圖。</div>
                 </div>
             `;
             return;
@@ -972,26 +964,22 @@ export async function mountRecap(stageEl, shared) {
         `;
     }
 
-    // ===== 複製 AI 遊記素材 =====
-    async function copyAiMaterial() {
+    // ===== 複製乾淨的純文字行程（適合直接貼進 LINE 分享） =====
+    async function copyShareText() {
         const model = buildRecapModel();
-        if (!model.pickedCount) return showToast('請先勾選至少一天再複製素材');
+        if (!model.pickedCount) return showToast('請先勾選至少一天再複製');
 
-        const theme = THEMES[themeKey] || THEMES.sanpo;
         const lines = [
-            `請依據以下真實旅行資料，以「${theme.name}」的細膩筆調，幫我潤飾成一篇適合發布於部落格／IG／LINE 的圖文遊記（保留真實時間、地點與感受，不要虛構未出現的細節）：`,
-            '',
-            `【標題】${model.title}`,
-            `【日期】${model.dateRange}（共 ${model.pickedCount} 天）`,
-            `【關鍵數據】造訪 ${model.routeNodes.length} 處 · 照片 ${model.allPhotos.length} 張 · 總花費 ${formatMoney(model.totalCost)}`,
-            model.routeNodes.length ? `【路線串聯】${model.routeNodes.join(' → ')}` : '',
-            '',
-            '【每日紀實】'
-        ].filter((v) => v !== null);
+            `📍 ${model.title}`,
+            `📅 ${model.dateRange}（共 ${model.pickedCount} 天）`
+        ];
+        if (model.totalCost > 0) lines.push(`💰 累計花費：${formatMoney(model.totalCost)}`);
+        if (model.routeNodes.length) lines.push(`🗺️ 路線：${model.routeNodes.join(' → ')}`);
 
         model.daySummaries.forEach((d) => {
-            lines.push(`\nDay ${d.dayIndex}（${d.dateLabel}）｜${d.headline}`);
-            if (d.routeInfo) lines.push(`路線資訊：${d.routeInfo}`);
+            lines.push('');
+            lines.push(`【Day ${d.dayIndex}｜${d.dateLabel}】${d.headline}`);
+            if (d.routeInfo) lines.push(`・${d.routeInfo}`);
             d.entries.forEach((en) => {
                 const head = [en.time, en.title, en.sub ? `(${en.sub})` : ''].filter(Boolean).join(' ');
                 lines.push(`- ${head}${en.text ? `：${en.text}` : ''}`);
@@ -1001,30 +989,29 @@ export async function mountRecap(stageEl, shared) {
         const payload = lines.join('\n');
         try {
             await navigator.clipboard.writeText(payload);
-            showToast('已複製 AI 遊記素材與提示詞');
+            showToast('已複製文字行程，可直接貼到 LINE 分享');
         } catch {
-            prompt('請複製以下 AI 遊記素材：', payload);
+            prompt('請複製以下文字行程：', payload);
         }
     }
 
-    // ===== Canvas 繪製高解析直式雜誌長圖（PNG）=====
+    // ===== Canvas 繪製高解析直式雜誌長圖（PNG）並呼叫系統分享 =====
     async function exportMagazinePng() {
         const model = buildRecapModel();
-        if (!model.pickedCount) return showToast('請先勾選至少一天再匯出長圖');
+        if (!model.pickedCount) return showToast('請先勾選至少一天再分享長圖');
 
         const btn = $('tlRcExportPng');
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = `${iconSvg('sparkles', 16)}<span>正在繪製高解析長圖...</span>`;
+        btn.innerHTML = `${iconSvg('sparkles', 16)}<span>正在產生分享長圖...</span>`;
 
         try {
             const theme = THEMES[themeKey] || THEMES.sanpo;
             const W = 1080;
             const PAD = 68;
             const INNER = W - PAD * 2;
-            const MAX_CANVAS_H = 12800; // 安全控制在 iOS Safari 記憶體上限內
+            const MAX_CANVAS_H = 12800;
 
-            // 預先載入封面與每日精選圖片（每日最多 2 張）
             const coverImg = await loadImageEl(model.coverSrc);
             const dayAssets = [];
             for (const d of model.daySummaries) {
@@ -1036,14 +1023,10 @@ export async function mountRecap(stageEl, shared) {
                 dayAssets.push({ day: d, imgs });
             }
 
-            // 測量專用臨時 Canvas
             const mCanvas = document.createElement('canvas');
             const mCtx = mCanvas.getContext('2d');
 
-            // 計算各區塊精確高度
-            const coverHeight = coverImg
-                ? (theme.id === 'sanpo' ? 760 : 760)
-                : 400;
+            const coverHeight = coverImg ? 760 : 400;
 
             mCtx.font = `700 52px ${theme.serif}`;
             const titleLines = wrapCanvasLines(mCtx, model.title, INNER - (theme.id === 'sanpo' && coverImg ? 16 : 0), 3);
@@ -1063,19 +1046,17 @@ export async function mountRecap(stageEl, shared) {
                 totalH += coverHeight;
             }
 
-            // 數據列 + 序言 + 路線
             totalH += 56 + 136 + 54;
             totalH += Math.max(80, prefaceLines.length * 46) + 56;
             if (routeLines.length) {
                 totalH += 36 + routeLines.length * 38 + 54;
             }
 
-            // 每日區塊測量（超出安全高度上限時停止追加並加上總結提示）
             const measuredDays = [];
             let omittedDays = 0;
             for (const asset of dayAssets) {
                 const { day, imgs } = asset;
-                let blockH = 52; // 上分隔線 + DAY 標籤列
+                let blockH = 52;
 
                 mCtx.font = `700 34px ${theme.serif}`;
                 const dTitleLines = wrapCanvasLines(mCtx, day.headline, INNER, 2);
@@ -1111,21 +1092,18 @@ export async function mountRecap(stageEl, shared) {
             }
 
             if (omittedDays > 0) totalH += 72;
-            totalH += 130; // 頁尾落款
+            totalH += 130;
 
-            // ===== 正式繪製 =====
             const canvas = document.createElement('canvas');
             canvas.width = W;
             canvas.height = Math.ceil(totalH);
             const ctx = canvas.getContext('2d');
 
-            // 滿版底色
             ctx.fillStyle = theme.bg;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             let y = 0;
 
-            // 1. 封面區塊
             if (theme.id === 'gallery' && coverImg) {
                 drawImageCover(ctx, coverImg, PAD, PAD, INNER, 620, 12);
                 y = PAD + 620 + 44;
@@ -1181,7 +1159,6 @@ export async function mountRecap(stageEl, shared) {
                 ctx.fillText(model.dateRange, PAD, ty + 6);
                 y = coverHeight;
             } else {
-                // 無圖片時的純排版雜誌封面
                 ctx.fillStyle = theme.accentSoft;
                 ctx.fillRect(0, 0, W, coverHeight);
                 let ty = 110;
@@ -1203,7 +1180,6 @@ export async function mountRecap(stageEl, shared) {
                 y = coverHeight;
             }
 
-            // 2. 關鍵數據列
             y += 56;
             ctx.strokeStyle = theme.line;
             ctx.lineWidth = 2;
@@ -1234,7 +1210,6 @@ export async function mountRecap(stageEl, shared) {
             ctx.textAlign = 'left';
             y += 136 + 54;
 
-            // 3. 有溫度序言
             const prefH = Math.max(60, prefaceLines.length * 46);
             ctx.fillStyle = theme.accent;
             ctx.fillRect(PAD, y - 24, 6, prefH);
@@ -1245,7 +1220,6 @@ export async function mountRecap(stageEl, shared) {
             });
             y += prefH + 56;
 
-            // 4. 路線串聯
             if (routeLines.length) {
                 ctx.fillStyle = theme.muted;
                 ctx.font = `700 20px ${theme.sans}`;
@@ -1260,7 +1234,6 @@ export async function mountRecap(stageEl, shared) {
                 y += 36;
             }
 
-            // 5. 每日亮點寫真
             measuredDays.forEach(({ day, imgs, dTitleLines, photoBlockH, entryLayouts }) => {
                 ctx.strokeStyle = theme.line;
                 ctx.lineWidth = 2;
@@ -1347,7 +1320,6 @@ export async function mountRecap(stageEl, shared) {
                 y += 68;
             }
 
-            // 6. 頁尾落款
             ctx.strokeStyle = theme.line;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -1367,17 +1339,16 @@ export async function mountRecap(stageEl, shared) {
                 [{ dataUrl, filename: `AIRA_旅程回顧_${toDateStr(new Date())}.png` }],
                 { shareTitle: model.title }
             );
-            if (ok) showToast('已匯出高解析雜誌長圖（PNG）');
+            if (ok) showToast('已產生雜誌長圖');
         } catch (err) {
             console.error('Export recap PNG failed:', err);
-            alert('長圖匯出失敗：' + (err?.message || err));
+            alert('長圖產生失敗：' + (err?.message || err));
         } finally {
             btn.disabled = false;
             btn.innerHTML = originalHtml;
         }
     }
 
-    // ===== 事件綁定 =====
     $('tlRcSelectAll').addEventListener('click', () => {
         selectedDates = new Set(allDays.map((d) => d.date));
         renderDayPicker();
@@ -1405,7 +1376,7 @@ export async function mountRecap(stageEl, shared) {
     });
 
     $('tlRcExportPng').addEventListener('click', exportMagazinePng);
-    $('tlRcCopyAi').addEventListener('click', copyAiMaterial);
+    $('tlRcCopyText').addEventListener('click', copyShareText);
 
     renderDayPicker();
     renderPreview();

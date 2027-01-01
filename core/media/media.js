@@ -1,4 +1,4 @@
-// core/media.js - 全站共用原生媒體引擎（iOS 動作選單、原生相機／多選相簿、等比壓縮、存入手機相簿）
+// core/media/media.js - 全站共用媒體引擎（動作選單、拍照／相簿選擇、等比壓縮、分享與儲存）
 import { iconSvg } from '../icons.js';
 
 function injectMediaStyles() {
@@ -79,7 +79,7 @@ function injectMediaStyles() {
             background: rgba(28, 25, 23, 0.06);
         }
         .aira-sheet-btn.primary {
-            color: #2a5c4e;
+            color: #1f5c4e;
         }
         .aira-sheet-btn.cancel {
             font-weight: 700;
@@ -154,14 +154,14 @@ export function dataUrlToFile(dataUrl, filename) {
 }
 
 /**
- * 彈出 iOS 質感動作選單：原生相機拍照 / 從相簿多選 / 取消
+ * 彈出動作選單：拍照 / 從相簿選擇 / 取消
  * 回傳 Promise<{ photos: string[], cancelled: boolean }>
  */
 export function openMediaPicker({
     multiple = true,
     maxDim = 1600,
     quality = 0.82,
-    title = '選擇影像來源'
+    title = '新增照片'
 } = {}) {
     injectMediaStyles();
 
@@ -199,14 +199,14 @@ export function openMediaPicker({
             }
             const busy = document.createElement('div');
             busy.className = 'aira-media-busy';
-            busy.innerHTML = `<div class="aira-media-busy-box">正在最佳化照片（0 / ${files.length}）...</div>`;
+            busy.innerHTML = `<div class="aira-media-busy-box">處理照片中（0 / ${files.length}）...</div>`;
             document.body.appendChild(busy);
 
             const photos = [];
             try {
                 for (let i = 0; i < files.length; i++) {
                     busy.querySelector('.aira-media-busy-box').textContent =
-                        `正在最佳化照片（${i + 1} / ${files.length}）...`;
+                        `處理照片中（${i + 1} / ${files.length}）...`;
                     try {
                         const dataUrl = await compressImageFile(files[i], { maxDim, quality });
                         photos.push(dataUrl);
@@ -233,11 +233,11 @@ export function openMediaPicker({
                     <div class="aira-sheet-header">${title}</div>
                     <button type="button" class="aira-sheet-btn primary" data-act="camera">
                         ${iconSvg('camera', 19)}
-                        <span>原生相機拍照</span>
+                        <span>拍照</span>
                     </button>
                     <button type="button" class="aira-sheet-btn" data-act="album">
                         ${iconSvg('image', 19)}
-                        <span>${multiple ? '從相簿多選' : '從相簿選擇'}</span>
+                        <span>${multiple ? '從相簿選擇' : '選擇照片'}</span>
                     </button>
                 </div>
                 <div class="aira-sheet-group">
@@ -276,7 +276,7 @@ export function openMediaPicker({
 }
 
 /**
- * 匯出照片至手機相簿（優先使用 Web Share API 系統分享，桌機端自動降級為下載）
+ * 分享或儲存圖片至裝置（優先使用 Web Share API 系統分享，桌機端自動降級為下載）
  * items: Array<{ dataUrl: string, filename: string }>
  */
 export async function savePhotosToDevice(items = [], { shareTitle } = {}) {
@@ -289,7 +289,7 @@ export async function savePhotosToDevice(items = [], { shareTitle } = {}) {
         try {
             await navigator.share({
                 files,
-                title: shareTitle || `匯出照片（${files.length} 張）`
+                title: shareTitle || `分享照片（${files.length} 張）`
             });
             return true;
         } catch (err) {
