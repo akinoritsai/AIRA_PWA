@@ -229,12 +229,12 @@ function openLiveQrScanner() {
 
         const hintEl = mask.querySelector('#qrLiveHint');
         const formats = window.Html5QrcodeSupportedFormats
-            ? [
-                window.Html5QrcodeSupportedFormats.QR_CODE,
-                window.Html5QrcodeSupportedFormats.CODE_39
-            ]
+            ? [window.Html5QrcodeSupportedFormats.QR_CODE]
             : undefined;
-        const qr = new Html5Qrcode('qrLiveReader', formats ? { formatsToSupport: formats } : undefined);
+        const qr = new Html5Qrcode('qrLiveReader', {
+            formatsToSupport: formats,
+            experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+        });
         let closed = false;
 
         async function closeScanner(result) {
@@ -254,23 +254,23 @@ function openLiveQrScanner() {
             await qr.start(
                 { facingMode: 'environment' },
                 {
-                    fps: 12,
-                    qrbox: (viewfinderWidth, viewfinderHeight) => {
-                        const side = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.72);
-                        const size = Math.max(220, Math.min(side, 320));
+                    fps: 20,
+                    qrbox: (w, h) => {
+                        const size = Math.floor(Math.min(w, h) * 0.78);
                         return { width: size, height: size };
                     },
                     videoConstraints: {
                         facingMode: 'environment',
-                        width: { ideal: 1920 },
-                        height: { ideal: 1080 }
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        advanced: [{ focusMode: 'continuous' }]
                     }
                 },
                 (decodedText) => {
                     const parsed = parseTaiwanEInvoiceQr(decodedText);
                     if (!parsed) return;
                     if (parsed.isRightQr) {
-                        hintEl.textContent = '掃到右側 QR 了，請往左移一點只框住左側 QR';
+                        hintEl.textContent = '掃到右側 QR 了，請稍微往左移一點';
                         return;
                     }
                     closeScanner(parsed);

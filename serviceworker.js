@@ -1,5 +1,5 @@
 // serviceworker.js - AIRA_PWA 離線快取 + FCM 推播通知收件匣
-const CACHE_NAME = 'AIRA-pwa-v48';
+const CACHE_NAME = 'AIRA-pwa-v51';
 const APP_SHELL = [
     './',
     './index.html',
