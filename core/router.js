@@ -1,4 +1,4 @@
-// core/router.js - 商業級響應式外殼（電腦白底側邊欄 / 手機底欄）+ 通知收件匣 + 設定頁推播入口 + QR 分享
+// core/router.js - 商業級響應式外殼（護眼企業綠＋懸浮膠囊底欄突出中鈕＋電腦白底側邊欄）
 import { MODULES } from './config.js';
 import {
     applySettings,
@@ -59,6 +59,18 @@ function qrSvg(size = 18) {
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14h1v3"/><path d="M14 20h3v1"/><path d="M20 20h1v1"/></svg>`;
 }
 
+function scanFaceSvg(size = 22) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="10" r="3"/><path d="M8 17a4 4 0 0 1 8 0"/></svg>`;
+}
+
+function shieldCheckSvg(size = 20) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`;
+}
+
+function chevronRightSvg(size = 18) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
+}
+
 function renderModIcon(mod, size = 18) {
     return mod.id === NOTIFICATIONS_MOD.id ? bellSvg(size) : iconSvg(mod.iconKey, size);
 }
@@ -67,6 +79,13 @@ function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
+}
+
+function getGreetingText() {
+    const h = new Date().getHours();
+    if (h < 11) return '早安';
+    if (h < 18) return '午安';
+    return '晚安';
 }
 
 function formatToday() {
@@ -151,21 +170,25 @@ function injectShellStyles() {
     style.id = 'airaCommercialShellStyles';
     style.textContent = `
         :root {
-            --aira-sidebar-w: 248px;
-            --aira-navy-950: #0b1221;
-            --aira-navy-900: #111c33;
-            --aira-navy-800: #1b2b4b;
-            --aira-cyan: #22d3ee;
-            --aira-primary: #2563eb;
-            --aira-surface: #f8fafc;
-            --aira-border: #e2e8f0;
+            --aira-sidebar-w: 252px;
+            --aira-navy-950: #1b2430;
+            --aira-navy-900: #25303f;
+            --aira-navy-800: #2f3d4e;
+            --aira-primary: #1f5c4e;
+            --aira-primary-hover: #17493d;
+            --aira-primary-soft: #e8f3ef;
+            --aira-primary-border: #c5e2d8;
+            --aira-surface: #f4f7f6;
+            --aira-border: #e5ebe8;
+            --aira-text: #111827;
+            --aira-muted: #64748b;
         }
 
         html, body {
             background: var(--aira-navy-950);
             margin: 0;
         }
-        body { display: block; }
+        body { display: block; color: var(--aira-text); }
 
         .app-shell {
             width: 100% !important;
@@ -177,7 +200,7 @@ function injectShellStyles() {
             flex-direction: column;
         }
 
-        /* 手機端預設隱藏側邊欄，切勿移入 media 區塊外覆蓋 */
+        /* 手機端預設隱藏側邊欄 */
         .aira-sidebar { display: none; }
         .aira-workspace {
             flex: 1;
@@ -201,41 +224,92 @@ function injectShellStyles() {
             position: sticky;
             top: 0;
             z-index: 25;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
         .aira-topbar-title { font-size: 1.08rem; font-weight: 700; letter-spacing: 0.02em; }
-        .aira-topbar-sub { font-size: 0.8rem; color: #94a3b8; white-space: nowrap; }
+        .aira-topbar-sub { font-size: 0.8rem; color: #cbd5e1; white-space: nowrap; }
         .aira-back-btn {
-            border: none; background: rgba(255, 255, 255, 0.12); color: #ffffff;
+            border: none; background: rgba(255, 255, 255, 0.14); color: #ffffff;
             border-radius: 999px; padding: 0.35rem 0.75rem 0.35rem 0.5rem;
             font-size: 0.86rem; font-weight: 600; cursor: pointer;
             display: inline-flex; align-items: center; gap: 0.25rem;
             font-family: inherit; white-space: nowrap;
         }
 
-        /* 手機底部導覽列 */
+        /* 懸浮膠囊手機底部導覽列（含悠遊付風格中間突出主按鈕） */
         .aira-mobile-nav {
             display: none;
             position: fixed;
-            left: 0; right: 0; bottom: 0;
+            left: 0.75rem;
+            right: 0.75rem;
+            bottom: calc(0.65rem + env(safe-area-inset-bottom));
             background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border-top: 1px solid var(--aira-border);
-            padding: 0.4rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom));
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(229, 235, 232, 0.95);
+            border-radius: 1.75rem;
+            padding: 0.35rem 0.35rem;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
             z-index: 40;
-            justify-content: space-around;
+            grid-template-columns: repeat(5, 1fr);
             align-items: center;
         }
-        body.has-shell-nav .aira-mobile-nav { display: flex; }
+        body.has-shell-nav .aira-mobile-nav { display: grid; }
 
         .aira-mnav-btn {
-            flex: 1; border: none; background: transparent; color: #64748b;
-            display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
-            font-size: 0.72rem; font-weight: 600; cursor: pointer; padding: 0.15rem 0;
+            border: none;
+            background: transparent;
+            color: #64748b;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.18rem;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 0.36rem 0.15rem;
+            border-radius: 1.25rem;
             font-family: inherit;
+            transition: background 0.16s, color 0.16s;
         }
-        .aira-mnav-btn.active { color: var(--aira-primary); }
+        .aira-mnav-btn.active {
+            background: var(--aira-primary-soft);
+            color: var(--aira-primary);
+        }
+
+        /* 中間突出主操作按鈕（刷卡簽到） */
+        .aira-mnav-center-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        .aira-mnav-fab {
+            width: 3.35rem;
+            height: 3.35rem;
+            margin-top: -1.35rem;
+            border-radius: 1.05rem;
+            border: 3px solid #ffffff;
+            background: linear-gradient(145deg, #277261 0%, var(--aira-primary) 100%);
+            color: #ffffff;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            box-shadow: 0 8px 18px rgba(31, 92, 78, 0.34);
+            transition: transform 0.14s, box-shadow 0.14s;
+        }
+        .aira-mnav-fab:active {
+            transform: scale(0.95);
+            box-shadow: 0 4px 10px rgba(31, 92, 78, 0.28);
+        }
+        .aira-mnav-fab-label {
+            margin-top: 0.16rem;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: var(--aira-primary);
+        }
 
         /* 電腦／平板寬螢幕：固定左側明亮商務白側邊欄 */
         @media (min-width: 768px) {
@@ -285,8 +359,8 @@ function injectShellStyles() {
             border-bottom: 1px solid #f1f5f9;
         }
         .aira-sb-logo {
-            width: 2.3rem; height: 2.3rem; border-radius: 0.6rem;
-            object-fit: cover; border: 1px solid #e2e8f0; flex-shrink: 0;
+            width: 2.35rem; height: 2.35rem; border-radius: 0.65rem;
+            object-fit: cover; border: 1px solid var(--aira-border); flex-shrink: 0;
             box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
         }
         .aira-sb-brand-text { flex: 1; min-width: 0; }
@@ -294,19 +368,19 @@ function injectShellStyles() {
             font-size: 1rem; font-weight: 800; color: #0f172a; letter-spacing: 0.02em;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .aira-sb-tag { font-size: 0.72rem; color: #94a3b8; }
+        .aira-sb-tag { font-size: 0.72rem; color: #64748b; }
         .aira-sb-qr-btn {
             width: 2rem; height: 2rem; flex-shrink: 0;
-            border-radius: 0.5rem;
-            border: 1px solid #e2e8f0;
+            border-radius: 0.55rem;
+            border: 1px solid var(--aira-border);
             background: #f8fafc;
             color: #475569;
             display: grid; place-items: center;
             cursor: pointer; transition: background 0.14s, color 0.14s, border-color 0.14s;
         }
         .aira-sb-qr-btn:hover {
-            background: #eff6ff;
-            border-color: #bfdbfe;
+            background: var(--aira-primary-soft);
+            border-color: var(--aira-primary-border);
             color: var(--aira-primary);
         }
         .aira-sb-sec { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -316,20 +390,21 @@ function injectShellStyles() {
         }
         .aira-sb-item {
             width: 100%; border: none; background: transparent; color: #475569;
-            border-radius: 0.6rem; padding: 0.62rem 0.75rem;
+            border-radius: 0.65rem; padding: 0.65rem 0.75rem;
             display: flex; align-items: center; gap: 0.7rem;
-            font-size: 0.92rem; font-weight: 600; cursor: pointer;
+            font-size: 0.94rem; font-weight: 600; cursor: pointer;
             font-family: inherit; text-align: left; transition: background 0.14s, color 0.14s;
         }
-        .aira-sb-item:hover { background: #f1f5f9; color: #0f172a; }
+        .aira-sb-item:hover { background: #f4f7f6; color: #0f172a; }
         .aira-sb-item.active {
-            background: #eff6ff; color: var(--aira-primary);
+            background: var(--aira-primary-soft);
+            color: var(--aira-primary);
             box-shadow: inset 3px 0 0 var(--aira-primary);
         }
         .aira-sb-badge {
             margin-left: auto;
             min-width: 1.25rem; height: 1.25rem; padding: 0 0.36rem;
-            border-radius: 999px; background: #ef4444; color: #ffffff;
+            border-radius: 999px; background: #dc2626; color: #ffffff;
             font-size: 0.72rem; font-weight: 800;
             display: none; align-items: center; justify-content: center;
         }
@@ -340,36 +415,44 @@ function injectShellStyles() {
             padding-top: 0.85rem; display: flex; flex-direction: column; gap: 0.25rem;
         }
 
-        /* 商業首頁儀表板 */
-        .dash-page { display: flex; flex-direction: column; min-height: 100dvh; background: var(--aira-surface); }
+        /* ===== 商業級首頁儀表板 ===== */
+        .dash-page {
+            display: flex;
+            flex-direction: column;
+            min-height: 100dvh;
+            background: var(--aira-surface);
+        }
         .dash-hero {
-            background: linear-gradient(180deg, var(--aira-navy-950) 0%, var(--aira-navy-800) 100%);
+            background: linear-gradient(180deg, var(--aira-navy-950) 0%, var(--aira-navy-900) 100%);
             color: #ffffff;
-            padding: calc(0.9rem + env(safe-area-inset-top)) 1.1rem 2.75rem;
+            padding: calc(0.85rem + env(safe-area-inset-top)) 1.1rem 1rem;
+            position: sticky;
+            top: 0;
+            z-index: 20;
         }
         .dash-hero-top {
             max-width: 960px; margin: 0 auto;
             display: flex; align-items: center; justify-content: space-between; gap: 0.65rem;
         }
-        .dash-brand-row { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+        .dash-brand-row { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
         .dash-brand-img {
-            width: 2.15rem; height: 2.15rem; border-radius: 0.55rem; object-fit: cover;
+            width: 2.35rem; height: 2.35rem; border-radius: 0.65rem; object-fit: cover;
             border: 1px solid rgba(255, 255, 255, 0.22); flex-shrink: 0;
+            background: #ffffff;
         }
-        .dash-title { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.03em; }
-        .dash-date { font-size: 0.8rem; color: #94a3b8; margin-top: 0.1rem; }
+        .dash-title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.02em; }
+        .dash-date { font-size: 0.82rem; color: #cbd5e1; margin-top: 0.1rem; }
         .dash-hero-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
         .dash-storage-pill {
-            font-size: 0.76rem; color: #cbd5e1; background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
-            padding: 0.28rem 0.65rem; white-space: nowrap;
+            font-size: 0.76rem; color: #e2e8f0; background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px;
+            padding: 0.28rem 0.68rem; white-space: nowrap;
         }
-        /* 手機端右上角純白圖示圓鈕（QR + 通知鈴鐺） */
         .dash-ico-btn {
             position: relative;
-            width: 2.35rem; height: 2.35rem;
+            width: 2.4rem; height: 2.4rem;
             border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.24);
+            border: 1px solid rgba(255, 255, 255, 0.22);
             background: rgba(255, 255, 255, 0.12);
             color: #ffffff;
             display: inline-grid; place-items: center;
@@ -378,11 +461,10 @@ function injectShellStyles() {
         }
         .dash-ico-btn:hover, .dash-ico-btn:active {
             background: rgba(255, 255, 255, 0.24);
-            border-color: rgba(255, 255, 255, 0.38);
         }
         .dash-bell-badge {
             position: absolute; top: -3px; right: -3px;
-            min-width: 1.12rem; height: 1.12rem; padding: 0 0.28rem;
+            min-width: 1.14rem; height: 1.14rem; padding: 0 0.28rem;
             border-radius: 999px; background: #ef4444; color: #ffffff;
             border: 2px solid var(--aira-navy-950);
             font-size: 0.66rem; font-weight: 800; line-height: 1;
@@ -397,93 +479,294 @@ function injectShellStyles() {
             .dash-hero {
                 background: #ffffff; color: #0f172a;
                 border-bottom: 1px solid var(--aira-border);
-                padding: 1.25rem 2rem;
+                padding: 1.15rem 2rem;
             }
             .dash-brand-img { display: none; }
             .dash-date { color: #64748b; }
-            .dash-storage-pill { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
+            .dash-storage-pill { color: var(--aira-primary); background: var(--aira-primary-soft); border-color: var(--aira-primary-border); }
             .dash-ico-btn { display: none; }
         }
 
         .dash-body {
-            width: 100%; max-width: 960px; margin: -1.75rem auto 0;
-            padding: 0 1rem calc(5.5rem + env(safe-area-inset-bottom));
-            display: flex; flex-direction: column; gap: 1.25rem;
+            width: 100%;
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 1.15rem 1rem calc(6.75rem + env(safe-area-inset-bottom));
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
         }
         @media (min-width: 768px) {
-            .dash-body { margin-top: 0; padding: 1.5rem 2rem 2.5rem; }
+            .dash-body { padding: 1.5rem 2rem 2.5rem; }
         }
 
-        .dash-kpi-grid {
-            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem;
+        /* 問候語區 */
+        .dash-greet { padding: 0 0.15rem; }
+        .dash-greet-title {
+            font-size: 1.55rem;
+            font-weight: 800;
+            color: #111827;
+            letter-spacing: -0.01em;
+            line-height: 1.25;
         }
-        .dash-kpi {
-            background: #ffffff; border: 1px solid var(--aira-border); border-radius: 0.9rem;
-            padding: 0.95rem 1rem; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
-            display: flex; flex-direction: column; gap: 0.25rem;
-            cursor: pointer; text-align: left; font-family: inherit;
-        }
-        .dash-kpi:hover { border-color: #bfdbfe; }
-        .dash-kpi-head {
-            display: flex; align-items: center; justify-content: space-between;
-            font-size: 0.8rem; font-weight: 600; color: #64748b;
-        }
-        .dash-kpi-val { font-size: 1.35rem; font-weight: 800; color: #0f172a; letter-spacing: -0.01em; }
-        .dash-kpi-sub {
-            font-size: 0.78rem; color: #64748b;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        .dash-greet-sub {
+            margin-top: 0.3rem;
+            font-size: 0.92rem;
+            color: #64748b;
+            font-weight: 500;
         }
 
+        /* 4 顆高頻快捷鍵白色浮動卡 */
+        .dash-quick-card {
+            background: #ffffff;
+            border: 1px solid var(--aira-border);
+            border-radius: 1.25rem;
+            padding: 1rem 0.65rem;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.35rem;
+        }
+        .dash-quick-btn {
+            border: none;
+            background: transparent;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            padding: 0.35rem 0.2rem;
+            border-radius: 0.85rem;
+            font-family: inherit;
+            transition: background 0.14s, transform 0.12s;
+        }
+        .dash-quick-btn:hover { background: #f4f7f6; }
+        .dash-quick-btn:active { transform: scale(0.96); }
+        .dash-quick-ico {
+            width: 3.1rem;
+            height: 3.1rem;
+            border-radius: 1rem;
+            display: grid;
+            place-items: center;
+            background: var(--aira-primary-soft);
+            color: var(--aira-primary);
+        }
+        .dash-quick-ico.amber { background: #fef3c7; color: #b45309; }
+        .dash-quick-ico.blue  { background: #e0f2fe; color: #0369a1; }
+        .dash-quick-ico.slate { background: #f1f5f9; color: #334155; }
+        .dash-quick-label {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #1f2937;
+            white-space: nowrap;
+        }
+
+        /* 區塊標題 */
         .dash-sec-head {
-            display: flex; align-items: center; justify-content: space-between;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             padding: 0 0.15rem;
         }
-        .dash-sec-title { font-size: 0.92rem; font-weight: 700; color: #0f172a; }
+        .dash-sec-title {
+            font-size: 1.12rem;
+            font-weight: 800;
+            color: #111827;
+        }
         .dash-sec-link {
-            border: none; background: transparent; color: var(--aira-primary);
-            font-size: 0.84rem; font-weight: 600; cursor: pointer; font-family: inherit;
+            border: none;
+            background: transparent;
+            color: var(--aira-primary);
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
         }
 
-        .dash-mod-grid {
-            display: grid; grid-template-columns: 1fr; gap: 0.75rem;
+        /* 「今天」橫向大字體高對比狀態卡 */
+        .dash-kpi-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 0.7rem;
         }
-        @media (min-width: 640px) {
-            .dash-mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        @media (min-width: 768px) {
+            .dash-kpi-stack {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 0.85rem;
+            }
+        }
+        .dash-kpi-row {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid var(--aira-border);
+            border-radius: 1.1rem;
+            padding: 1.05rem 1.15rem;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.85rem;
+            cursor: pointer;
+            text-align: left;
+            font-family: inherit;
+            transition: border-color 0.14s, transform 0.12s;
+        }
+        .dash-kpi-row:hover { border-color: var(--aira-primary-border); transform: translateY(-1px); }
+        .dash-kpi-row.highlight {
+            background: #fff6f6;
+            border-color: #fecaca;
+        }
+        .dash-kpi-left { min-width: 0; flex: 1; }
+        .dash-kpi-title {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #111827;
+        }
+        .dash-kpi-sub {
+            margin-top: 0.25rem;
+            font-size: 0.86rem;
+            color: #64748b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .dash-kpi-right {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            flex-shrink: 0;
+        }
+        .dash-kpi-val {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: var(--aira-primary);
+            letter-spacing: -0.02em;
+        }
+        .dash-kpi-row.highlight .dash-kpi-val { color: #b91c1c; }
+        .dash-kpi-arrow { color: #94a3b8; display: inline-flex; }
+
+        /* 2x2 雙欄業務功能方塊（手機也保持雙欄） */
+        .dash-mod-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        @media (min-width: 768px) {
+            .dash-mod-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 0.85rem;
+            }
         }
         .dash-mod-card {
-            background: #ffffff; border: 1px solid var(--aira-border); border-radius: 0.9rem;
-            padding: 1.05rem 1.1rem; display: flex; align-items: center; gap: 0.9rem;
-            cursor: pointer; text-align: left; font-family: inherit;
-            transition: border-color 0.14s, transform 0.14s, box-shadow 0.14s;
+            background: #ffffff;
+            border: 1px solid var(--aira-border);
+            border-radius: 1.1rem;
+            padding: 0.95rem 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 0.72rem;
+            cursor: pointer;
+            text-align: left;
+            font-family: inherit;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+            transition: border-color 0.14s, transform 0.12s, box-shadow 0.14s;
         }
         .dash-mod-card:hover {
-            border-color: #93c5fd; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.08); transform: translateY(-1px);
+            border-color: var(--aira-primary-border);
+            box-shadow: 0 6px 16px rgba(31, 92, 78, 0.08);
+            transform: translateY(-1px);
         }
         .dash-mod-ico {
-            width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; flex-shrink: 0;
-            background: #eff6ff; color: var(--aira-primary); display: grid; place-items: center;
+            width: 2.65rem;
+            height: 2.65rem;
+            border-radius: 0.85rem;
+            flex-shrink: 0;
+            background: var(--aira-primary-soft);
+            color: var(--aira-primary);
+            display: grid;
+            place-items: center;
         }
         .dash-mod-body { flex: 1; min-width: 0; }
-        .dash-mod-name { font-size: 1rem; font-weight: 700; color: #0f172a; }
-        .dash-mod-desc { font-size: 0.82rem; color: #64748b; margin-top: 0.15rem; line-height: 1.4; }
-        .dash-mod-arrow { color: #94a3b8; flex-shrink: 0; }
+        .dash-mod-name {
+            font-size: 1rem;
+            font-weight: 800;
+            color: #111827;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .dash-mod-desc {
+            font-size: 0.8rem;
+            color: #64748b;
+            margin-top: 0.2rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* 底部裝置與本機 AI 狀態卡 */
+        .dash-status-card {
+            background: #ffffff;
+            border: 1px solid var(--aira-border);
+            border-radius: 1.15rem;
+            padding: 1.05rem 1.1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
+        }
+        .dash-status-ico {
+            width: 2.7rem;
+            height: 2.7rem;
+            border-radius: 0.9rem;
+            flex-shrink: 0;
+            background: var(--aira-primary-soft);
+            color: var(--aira-primary);
+            display: grid;
+            place-items: center;
+        }
+        .dash-status-body { flex: 1; min-width: 0; }
+        .dash-status-title {
+            font-size: 0.98rem;
+            font-weight: 800;
+            color: #111827;
+        }
+        .dash-status-desc {
+            font-size: 0.82rem;
+            color: #64748b;
+            margin-top: 0.2rem;
+            line-height: 1.45;
+        }
+        .dash-status-btn {
+            border: none;
+            background: transparent;
+            color: var(--aira-primary);
+            font-size: 0.88rem;
+            font-weight: 800;
+            cursor: pointer;
+            white-space: nowrap;
+            padding: 0.35rem 0.25rem;
+            font-family: inherit;
+        }
 
         .dash-empty {
-            background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 0.9rem;
+            background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 1rem;
             padding: 2rem 1.25rem; text-align: center;
             display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
         }
         .dash-empty-btn {
             border: none; background: var(--aira-primary); color: #fff;
-            padding: 0.55rem 1.1rem; border-radius: 0.6rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+            padding: 0.6rem 1.2rem; border-radius: 0.65rem; font-size: 0.92rem; font-weight: 700; cursor: pointer;
         }
 
         /* 抽屜樣式 */
-        .drawer-sheet { border-radius: 1.1rem 1.1rem 0 0; }
-        .mod-card { border-color: #e2e8f0; border-radius: 0.75rem; padding: 0.8rem 0.9rem; }
+        .drawer-sheet { border-radius: 1.25rem 1.25rem 0 0; }
+        .mod-card { border-color: var(--aira-border); border-radius: 0.85rem; padding: 0.85rem 0.95rem; }
+        .mod-card.active { border-color: var(--aira-primary); background: var(--aira-primary-soft); }
         .mod-card .mod-ico {
-            width: 2.25rem; height: 2.25rem; border-radius: 0.6rem;
-            background: #f1f5f9; color: #2563eb; display: grid; place-items: center; flex-shrink: 0;
+            width: 2.35rem; height: 2.35rem; border-radius: 0.65rem;
+            background: var(--aira-primary-soft); color: var(--aira-primary); display: grid; place-items: center; flex-shrink: 0;
         }
 
         /* 嵌入於「設定」頁內的推播通知管理入口卡片 */
@@ -497,7 +780,7 @@ function injectShellStyles() {
             .aira-set-push-wrap.standalone { padding: 0 2rem; }
         }
         .aira-set-push-card {
-            width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem;
+            width: 100%; background: #ffffff; border: 1px solid var(--aira-border); border-radius: 0.95rem;
             padding: 0.95rem 1.05rem;
             display: flex; align-items: center; gap: 0.85rem;
             cursor: pointer; text-align: left; font-family: inherit;
@@ -505,11 +788,11 @@ function injectShellStyles() {
             transition: border-color 0.14s, box-shadow 0.14s;
         }
         .aira-set-push-card:hover {
-            border-color: #93c5fd; box-shadow: 0 6px 14px rgba(37, 99, 235, 0.07);
+            border-color: var(--aira-primary-border); box-shadow: 0 6px 14px rgba(31, 92, 78, 0.08);
         }
         .aira-set-push-ico {
-            width: 2.55rem; height: 2.55rem; border-radius: 0.72rem; flex-shrink: 0;
-            background: #eff6ff; color: var(--aira-primary); display: grid; place-items: center;
+            width: 2.55rem; height: 2.55rem; border-radius: 0.75rem; flex-shrink: 0;
+            background: var(--aira-primary-soft); color: var(--aira-primary); display: grid; place-items: center;
         }
         .aira-set-push-body { flex: 1; min-width: 0; }
         .aira-set-push-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
@@ -529,10 +812,10 @@ function injectShellStyles() {
             top: calc(0.75rem + env(safe-area-inset-top));
             left: 50%; transform: translate(-50%, -140%);
             width: calc(100% - 1.5rem); max-width: 420px;
-            background: rgba(15, 23, 42, 0.94);
+            background: rgba(27, 36, 48, 0.95);
             backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
             color: #ffffff;
-            border: 1px solid rgba(148, 163, 184, 0.24);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 0.95rem;
             padding: 0.8rem 0.95rem;
             box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
@@ -543,7 +826,7 @@ function injectShellStyles() {
         .aira-push-toast.show { transform: translate(-50%, 0); opacity: 1; }
         .aira-push-toast-ico {
             width: 2.15rem; height: 2.15rem; border-radius: 0.65rem; flex-shrink: 0;
-            background: rgba(37, 99, 235, 0.28); color: #93c5fd;
+            background: rgba(31, 92, 78, 0.45); color: #a7f3d0;
             display: grid; place-items: center;
         }
         .aira-push-toast-body { flex: 1; min-width: 0; }
@@ -556,13 +839,13 @@ function injectShellStyles() {
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .aira-push-toast-cta {
-            font-size: 0.76rem; font-weight: 700; color: #93c5fd; flex-shrink: 0;
+            font-size: 0.76rem; font-weight: 700; color: #6ee7b7; flex-shrink: 0;
         }
 
         /* 網址與 QR Code 分享彈窗 */
         .aira-qr-backdrop {
             position: fixed; inset: 0; z-index: 90;
-            background: rgba(11, 18, 33, 0.62);
+            background: rgba(15, 23, 42, 0.62);
             backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
             display: none; align-items: center; justify-content: center;
             padding: 1rem;
@@ -571,7 +854,7 @@ function injectShellStyles() {
         .aira-qr-dialog {
             width: 100%; max-width: 380px;
             background: #ffffff; color: #0f172a;
-            border-radius: 1.1rem; padding: 1.15rem 1.15rem 1.2rem;
+            border-radius: 1.15rem; padding: 1.15rem 1.15rem 1.2rem;
             box-shadow: 0 20px 45px rgba(15, 23, 42, 0.28);
             display: flex; flex-direction: column; gap: 0.85rem;
         }
@@ -623,7 +906,7 @@ function injectShellStyles() {
         }
         .aira-qr-act.primary { background: var(--aira-primary); color: #ffffff; }
         .aira-qr-act.copied { background: #16a34a; color: #ffffff; }
-        .aira-qr-act.secondary { background: #0f172a; color: #ffffff; }
+        .aira-qr-act.secondary { background: #1b2430; color: #ffffff; }
         .aira-qr-hint {
             font-size: 0.78rem; color: #64748b; line-height: 1.45;
             background: #f8fafc; border-radius: 0.55rem; padding: 0.55rem 0.7rem;
@@ -674,7 +957,7 @@ function showForegroundPushToast({ title, body }) {
     }, 4500);
 }
 
-// ===== 同步所有未讀徽章（手機鈴鐺 + PC 側邊欄 + OS App 圖示紅點）=====
+// ===== 同步所有未讀徽章（手機鈴鐺 + PC 側邊欄 + 首頁狀態卡 + OS App 圖示紅點）=====
 async function refreshUnreadIndicators() {
     const count = await getUnreadNotificationCount();
     const label = count > 99 ? '99+' : String(count);
@@ -689,6 +972,13 @@ async function refreshUnreadIndicators() {
     if (bellBadge) {
         bellBadge.textContent = label;
         bellBadge.classList.toggle('show', count > 0);
+    }
+
+    const kpiNotifVal = document.getElementById('dashKpiNotifVal');
+    if (kpiNotifVal) {
+        kpiNotifVal.textContent = String(count);
+        const row = kpiNotifVal.closest('.dash-kpi-row');
+        if (row) row.classList.toggle('highlight', count > 0);
     }
 
     await syncAppBadgeWithUnread();
@@ -950,7 +1240,6 @@ function renderShellChrome() {
     const st = getSettings();
     const featureMods = getEnabledFeatureModules();
     const systemMods = getSystemModsForShell();
-    // 進入「推播通知與裝置綁定」子頁時，側邊欄高亮父層「設定」
     const activeNavId = currentModuleId === ACCOUNT_PUSH_SUBPAGE.id ? 'settings' : currentModuleId;
 
     sidebarEl.innerHTML = `
@@ -1004,23 +1293,40 @@ function renderShellChrome() {
     const sbQrBtn = sidebarEl.querySelector('#airaSbShareQr');
     if (sbQrBtn) sbQrBtn.addEventListener('click', openShareModal);
 
-    const mobileItems = [
-        { id: 'home', iconKey: 'home', label: t('nav.home', '總覽') },
-        ...featureMods.slice(0, 2).map((m) => ({
-            id: m.id,
-            iconKey: m.iconKey,
-            label: getModuleName(m.id, m.name)
-        })),
-        { id: 'module-manager', iconKey: 'grid', label: getModuleName('module-manager', '模組') },
-        { id: 'settings', iconKey: 'sliders', label: getModuleName('settings', '設定') }
-    ];
+    // 手機懸浮膠囊底部導覽列：首頁 | 旅遊 | [中間突出：刷卡] | 發票 | 設定
+    const centerModId = isModuleEnabled('face-recognition') ? 'face-recognition' : 'module-manager';
+    const centerLabel = isModuleEnabled('face-recognition') ? '刷卡' : '模組';
+    const leftSlot = isModuleEnabled('travel-log')
+        ? { id: 'travel-log', iconKey: 'map', label: getModuleName('travel-log', '旅遊') }
+        : { id: 'module-manager', iconKey: 'grid', label: getModuleName('module-manager', '模組') };
+    const rightSlot = isModuleEnabled('invoice-log')
+        ? { id: 'invoice-log', iconKey: 'receipt', label: getModuleName('invoice-log', '發票') }
+        : { id: 'notifications', iconKey: 'bell', label: '通知' };
 
-    mobileNavEl.innerHTML = mobileItems.map((it) => `
-        <button type="button" class="aira-mnav-btn${activeNavId === it.id ? ' active' : ''}" data-nav="${esc(it.id)}">
-            ${iconSvg(it.iconKey, 20)}
-            <span>${esc(it.label)}</span>
+    mobileNavEl.innerHTML = `
+        <button type="button" class="aira-mnav-btn${activeNavId === 'home' ? ' active' : ''}" data-nav="home">
+            ${iconSvg('home', 20)}
+            <span>${esc(t('nav.home', '首頁'))}</span>
         </button>
-    `).join('');
+        <button type="button" class="aira-mnav-btn${activeNavId === leftSlot.id ? ' active' : ''}" data-nav="${esc(leftSlot.id)}">
+            ${iconSvg(leftSlot.iconKey, 20)}
+            <span>${esc(leftSlot.label)}</span>
+        </button>
+        <div class="aira-mnav-center-wrap">
+            <button type="button" class="aira-mnav-fab" data-nav="${esc(centerModId)}" aria-label="${esc(centerLabel)}">
+                ${scanFaceSvg(24)}
+            </button>
+            <span class="aira-mnav-fab-label">${esc(centerLabel)}</span>
+        </div>
+        <button type="button" class="aira-mnav-btn${activeNavId === rightSlot.id ? ' active' : ''}" data-nav="${esc(rightSlot.id)}">
+            ${rightSlot.id === 'notifications' ? bellSvg(20) : iconSvg(rightSlot.iconKey, 20)}
+            <span>${esc(rightSlot.label)}</span>
+        </button>
+        <button type="button" class="aira-mnav-btn${activeNavId === 'settings' ? ' active' : ''}" data-nav="settings">
+            ${iconSvg('sliders', 20)}
+            <span>${esc(getModuleName('settings', '設定'))}</span>
+        </button>
+    `;
 
     mobileNavEl.querySelectorAll('[data-nav]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1115,34 +1421,56 @@ async function renderHome() {
 
     const st = getSettings();
     const homeCards = getEnabledFeatureModules();
-    const stats = await readDashboardStats();
+    const [stats, unreadCount] = await Promise.all([
+        readDashboardStats(),
+        getUnreadNotificationCount()
+    ]);
     if (currentModuleId !== 'home') return;
 
-    const kpiCards = [];
+    const kpiRows = [];
     if (isModuleEnabled('invoice-log')) {
-        kpiCards.push(`
-            <button type="button" class="dash-kpi" data-open-mod="invoice-log">
-                <div class="dash-kpi-head">
-                    <span>${esc(t('dash.kpiInvoice', '本月發票'))}</span>
-                    ${iconSvg('receipt', 16)}
+        kpiRows.push(`
+            <button type="button" class="dash-kpi-row" data-open-mod="invoice-log">
+                <div class="dash-kpi-left">
+                    <div class="dash-kpi-title">${esc(t('dash.kpiInvoice', '本月發票累計'))}</div>
+                    <div class="dash-kpi-sub">${esc(t('dash.kpiInvoiceSub', '本月 {m} 張 · 累計 {all} 張', { m: stats.invoiceMonthCount, all: stats.invoiceTotal }))}</div>
                 </div>
-                <div class="dash-kpi-val">$${stats.invoiceMonthAmount.toLocaleString()}</div>
-                <div class="dash-kpi-sub">${esc(t('dash.kpiInvoiceSub', '本月 {m} 張 · 累計 {all} 張', { m: stats.invoiceMonthCount, all: stats.invoiceTotal }))}</div>
+                <div class="dash-kpi-right">
+                    <span class="dash-kpi-val">$${stats.invoiceMonthAmount.toLocaleString()}</span>
+                    <span class="dash-kpi-arrow">${chevronRightSvg(18)}</span>
+                </div>
             </button>
         `);
     }
     if (isModuleEnabled('travel-log')) {
-        kpiCards.push(`
-            <button type="button" class="dash-kpi" data-open-mod="travel-log">
-                <div class="dash-kpi-head">
-                    <span>${esc(t('dash.kpiTravel', '出旅足跡'))}</span>
-                    ${iconSvg('map', 16)}
+        kpiRows.push(`
+            <button type="button" class="dash-kpi-row" data-open-mod="travel-log">
+                <div class="dash-kpi-left">
+                    <div class="dash-kpi-title">${esc(t('dash.kpiTravel', '出旅足跡紀錄'))}</div>
+                    <div class="dash-kpi-sub">${esc(stats.travelLatest || t('dash.kpiTravelSub', '本月 {m} 筆紀錄', { m: stats.travelMonth }))}</div>
                 </div>
-                <div class="dash-kpi-val">${stats.travelTotal}</div>
-                <div class="dash-kpi-sub">${esc(stats.travelLatest || t('dash.kpiTravelSub', '本月 {m} 筆紀錄', { m: stats.travelMonth }))}</div>
+                <div class="dash-kpi-right">
+                    <span class="dash-kpi-val">${stats.travelTotal}</span>
+                    <span class="dash-kpi-arrow">${chevronRightSvg(18)}</span>
+                </div>
             </button>
         `);
     }
+    kpiRows.push(`
+        <button type="button" class="dash-kpi-row${unreadCount > 0 ? ' highlight' : ''}" data-open-mod="notifications">
+            <div class="dash-kpi-left">
+                <div class="dash-kpi-title">未讀站內通知</div>
+                <div class="dash-kpi-sub">推播與系統提醒訊息</div>
+            </div>
+            <div class="dash-kpi-right">
+                <span class="dash-kpi-val" id="dashKpiNotifVal">${unreadCount}</span>
+                <span class="dash-kpi-arrow">${chevronRightSvg(18)}</span>
+            </div>
+        </button>
+    `);
+
+    const pushOk = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    const statusDesc = `本機空間 ${stats.storageText || '0.0 MB'} · ${pushOk ? '鎖屏推播已啟用' : '離線快取與本機 AI 就緒'}`;
 
     appRoot.innerHTML = `
         <section class="dash-page">
@@ -1169,10 +1497,42 @@ async function renderHome() {
             </header>
 
             <div class="dash-body">
-                ${kpiCards.length ? `<div class="dash-kpi-grid">${kpiCards.join('')}</div>` : ''}
+                <!-- 問候語區 -->
+                <div class="dash-greet">
+                    <div class="dash-greet-title">${esc(getGreetingText())}，${esc(st.appName || 'AIRA')}</div>
+                    <div class="dash-greet-sub">個人行動助理 · 離線可用</div>
+                </div>
 
+                <!-- 4 顆高頻快捷鍵白色浮動卡 -->
+                <div class="dash-quick-card">
+                    <button type="button" class="dash-quick-btn" data-open-mod="${isModuleEnabled('face-recognition') ? 'face-recognition' : 'module-manager'}">
+                        <span class="dash-quick-ico">${scanFaceSvg(22)}</span>
+                        <span class="dash-quick-label">刷卡簽到</span>
+                    </button>
+                    <button type="button" class="dash-quick-btn" data-open-mod="${isModuleEnabled('travel-log') ? 'travel-log' : 'module-manager'}">
+                        <span class="dash-quick-ico blue">${iconSvg('map', 22)}</span>
+                        <span class="dash-quick-label">旅遊足跡</span>
+                    </button>
+                    <button type="button" class="dash-quick-btn" data-open-mod="${isModuleEnabled('invoice-log') ? 'invoice-log' : 'module-manager'}">
+                        <span class="dash-quick-ico amber">${iconSvg('receipt', 22)}</span>
+                        <span class="dash-quick-label">掃描發票</span>
+                    </button>
+                    <button type="button" class="dash-quick-btn" id="dashQuickQrBtn">
+                        <span class="dash-quick-ico slate">${qrSvg(22)}</span>
+                        <span class="dash-quick-label">手機 QR</span>
+                    </button>
+                </div>
+
+                <!-- 今天即時狀態 -->
                 <div class="dash-sec-head">
-                    <span class="dash-sec-title">${esc(t('dash.modulesTitle', '已啟用模組'))}</span>
+                    <span class="dash-sec-title">今天</span>
+                    <button type="button" class="dash-sec-link" id="dashRefreshBtn">重新整理</button>
+                </div>
+                <div class="dash-kpi-stack">${kpiRows.join('')}</div>
+
+                <!-- 業務功能 2x2 雙欄方塊 -->
+                <div class="dash-sec-head">
+                    <span class="dash-sec-title">${esc(t('dash.modulesTitle', '業務功能'))}</span>
                     <button type="button" class="dash-sec-link" id="dashManageMods">${esc(t('dash.manageMods', '管理模組'))}</button>
                 </div>
 
@@ -1185,7 +1545,6 @@ async function renderHome() {
                                     <div class="dash-mod-name">${esc(getModuleName(m.id, m.name))}</div>
                                     <div class="dash-mod-desc">${esc(t(`moduleDesc.${m.id}`, m.desc || ''))}</div>
                                 </div>
-                                <span class="dash-mod-arrow">${iconSvg('arrowUpRight', 18)}</span>
                             </button>
                         `).join('')}
                     </div>
@@ -1197,6 +1556,16 @@ async function renderHome() {
                         <button type="button" class="dash-empty-btn" id="dashEmptyBtn">${esc(t('dash.goManage', '前往模組管理'))}</button>
                     </div>
                 `}
+
+                <!-- 裝置與系統狀態卡 -->
+                <div class="dash-status-card">
+                    <div class="dash-status-ico">${shieldCheckSvg(22)}</div>
+                    <div class="dash-status-body">
+                        <div class="dash-status-title">此裝置運作與安全狀態良好</div>
+                        <div class="dash-status-desc">${esc(statusDesc)}</div>
+                    </div>
+                    <button type="button" class="dash-status-btn" data-open-mod="settings">檢視設定</button>
+                </div>
             </div>
         </section>
     `;
@@ -1206,8 +1575,12 @@ async function renderHome() {
     });
     const shareQrBtn = appRoot.querySelector('#dashShareQrBtn');
     if (shareQrBtn) shareQrBtn.addEventListener('click', openShareModal);
+    const quickQrBtn = appRoot.querySelector('#dashQuickQrBtn');
+    if (quickQrBtn) quickQrBtn.addEventListener('click', openShareModal);
     const notifBtn = appRoot.querySelector('#dashNotifBtn');
     if (notifBtn) notifBtn.addEventListener('click', () => navigateToModule(NOTIFICATIONS_MOD.id));
+    const refreshBtn = appRoot.querySelector('#dashRefreshBtn');
+    if (refreshBtn) refreshBtn.addEventListener('click', () => renderHome());
     const manageBtn = appRoot.querySelector('#dashManageMods');
     if (manageBtn) manageBtn.addEventListener('click', () => navigateToModule('module-manager'));
     const emptyBtn = appRoot.querySelector('#dashEmptyBtn');
