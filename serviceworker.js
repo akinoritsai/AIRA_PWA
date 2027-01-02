@@ -1,10 +1,10 @@
 // serviceworker.js - AIRA_PWA 離線快取 + FCM 推播通知收件匣
-const CACHE_NAME = 'AIRA-pwa-v58';
+const CACHE_NAME = 'AIRA-pwa-v61';
 const APP_SHELL = [
     './',
     './index.html',
     './manifest.json',
-    './icons/AIRA_PWA.jpeg?v=2',
+    './icons/AIRA_PWA.jpeg',
     './core/config.js',
     './core/icons.js',
     './core/i18n.js',
@@ -177,6 +177,12 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
+    if (e.request.method !== 'GET') return;
+    const url = e.request.url;
+    if (!url.startsWith('http')) return;
+    if (url.includes('script.google') || url.includes('googleapis.com')) return;
+
+    // 1. AI 模型：快取優先
     if (url.includes('/models/human/')) {
         e.respondWith(
             caches.match(e.request).then((cached) => {
@@ -192,11 +198,24 @@ self.addEventListener('fetch', (e) => {
         );
         return;
     }
-    if (e.request.method !== 'GET') return;
-    const url = e.request.url;
-    if (!url.startsWith('http')) return;
-    if (url.includes('script.google') || url.includes('googleapis.com')) return;
 
+    // 2. 圖示檔：每次連網自動向伺服器確認是否有更新（免改 ?v= 版號），離線才讀快取
+    if (url.includes('/icons/')) {
+        e.respondWith(
+            fetch(e.request, { cache: 'no-cache' })
+                .then((res) => {
+                    if (res && res.ok) {
+                        const copy = res.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+                    }
+                    return res;
+                })
+                .catch(async () => (await caches.match(e.request)) || Response.error())
+        );
+        return;
+    }
+
+    // 3. 其他資源：網路優先，離線讀快取
     e.respondWith(
         fetch(e.request)
             .then((res) => {
@@ -259,8 +278,8 @@ self.addEventListener('push', (e) => {
                 self.registration.showNotification(title, {
                     body,
                     tag: record.id,
-                    icon: './icons/AIRA_PWA.jpeg?v=2',
-                    badge: './icons/AIRA_PWA.jpeg?v=2',
+                    icon: './icons/AIRA_PWA.jpeg',
+                    badge: './icons/AIRA_PWA.jpeg',
                     data: { url: targetUrl, notifId: record.id }
                 }),
                 applyAppBadge(badgeVal)
