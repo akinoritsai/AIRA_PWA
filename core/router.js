@@ -1555,10 +1555,10 @@ function renderShellChrome() {
 
     // 手機懸浮膠囊底部導覽列：首頁 | 旅遊 | [中間突出：刷卡] | 發票 | 設定
     const centerModId = isModuleEnabled('face-recognition') ? 'face-recognition' : 'module-manager';
-    const centerLabel = isModuleEnabled('face-recognition') ? '刷卡' : '模組';
+    const centerLabel = isModuleEnabled('face-recognition') ? '刷卡' : '功能';
     const leftSlot = isModuleEnabled('travel-log')
         ? { id: 'travel-log', iconKey: 'map', label: getModuleName('travel-log', '旅遊') }
-        : { id: 'module-manager', iconKey: 'grid', label: getModuleName('module-manager', '模組') };
+        : { id: 'module-manager', iconKey: 'grid', label: getModuleName('module-manager', '功能') };
     const rightSlot = isModuleEnabled('invoice-log')
         ? { id: 'invoice-log', iconKey: 'receipt', label: getModuleName('invoice-log', '發票') }
         : { id: 'notifications', iconKey: 'bell', label: '通知' };
@@ -1618,7 +1618,7 @@ function cleanupCurrent() {
 
 function renderModuleList() {
     if (drawerTitle) {
-        drawerTitle.textContent = t('drawer.title', '切換 {appName} 功能模組', {
+        drawerTitle.textContent = t('drawer.title', '切換 {appName} 功能', {
             appName: getSettings().appName
         });
     }
@@ -2045,7 +2045,7 @@ async function renderHome() {
                 <!-- 業務功能 2x2 雙欄方塊 -->
                 <div class="dash-sec-head">
                     <span class="dash-sec-title">${esc(t('dash.modulesTitle', '業務功能'))}</span>
-                    <button type="button" class="dash-sec-link" id="dashManageMods">${esc(t('dash.manageMods', '管理模組'))}</button>
+                    <button type="button" class="dash-sec-link" id="dashManageMods">${esc(t('dash.manageMods', '功能管理'))}</button>
                 </div>
 
                 ${homeCards.length ? `
@@ -2063,7 +2063,7 @@ async function renderHome() {
                 ` : `
                     <div class="dash-empty">
                         <div style="color:#64748b;">${iconSvg('grid', 32)}</div>
-                        <div style="font-weight:700;color:#0f172a;">${esc(t('dash.emptyTitle', '目前尚未啟用任何功能模組'))}</div>
+                        <div style="font-weight:700;color:#0f172a;">${esc(t('dash.emptyTitle', '目前尚未啟用任何功能'))}</div>
                         <div style="font-size:0.85rem;color:#64748b;">${esc(t('dash.emptySub', '可隨時前往功能管理開啟需要的個人工具。'))}</div>
                         <button type="button" class="dash-empty-btn" id="dashEmptyBtn">${esc(t('dash.goManage', '前往功能管理'))}</button>
                     </div>
@@ -2235,15 +2235,19 @@ function showUpdateBanner() {
 if ('serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
 
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./serviceworker.js')
+    const registerSw = () => {
+        navigator.serviceWorker.register('./serviceworker.js', { updateViaCache: 'none' })
             .then((reg) => {
                 swRegistration = reg;
                 if (reg.waiting && hadController) showUpdateBanner();
+                reg.update().catch(() => { });
             })
             .catch(() => { });
         refreshUnreadIndicators();
-    });
+    };
+
+    if (document.readyState === 'complete') registerSw();
+    else window.addEventListener('load', registerSw);
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (hadController) showUpdateBanner();
