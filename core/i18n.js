@@ -3,7 +3,7 @@ const DICT = {
     'zh-TW': {
         'module.travel-log': '旅遊',
         'module.invoice-log': '發票',
-        'module.module-manager': '模組管理',
+        'module.module-manager': '功能管理',
         'module.settings': '設定',
         'moduleDesc.travel-log': '出旅足跡、行程時間軸、地點與隨手記事',
         'moduleDesc.invoice-log': '讀取電子發票／傳統發票號碼、拍照與本機存檔',
@@ -25,10 +25,10 @@ const DICT = {
         'dash.modulesTitle': '已啟用模組',
         'dash.manageMods': '管理模組',
         'dash.emptyTitle': '目前尚未啟用任何功能模組',
-        'dash.emptySub': '可隨時前往模組管理開啟需要的個人工具。',
-        'dash.goManage': '前往模組管理',
+        'dash.emptySub': '可隨時前往功能管理開啟需要的個人工具。',
+        'dash.goManage': '前往功能管理',
 
-        'modMgr.title': '模組管理',
+        'modMgr.title': '功能管理',
         'modMgr.headerSub': '功能開關與名稱',
         'modMgr.bannerTitle': '自訂此裝置啟用的功能模組',
         'modMgr.bannerDesc': '停用模組僅隱藏導覽與首頁入口，不會刪除本機已儲存的紀錄資料。',

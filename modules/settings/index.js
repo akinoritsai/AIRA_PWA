@@ -213,7 +213,7 @@ export async function mount(container, { navigateTo } = {}) {
                         <button type="button" class="stg-row" id="stgGoModMgr">
                             <div class="stg-row-ico">${iconSvg('grid', 18)}</div>
                             <div class="stg-row-main">
-                                <div class="stg-row-title">${esc(t('module.module-manager', '模組管理'))}</div>
+                                <div class="stg-row-title">${esc(t('module.module-manager', '功能管理'))}</div>
                                 <div class="stg-row-sub">${esc(t('settings.goModMgrSub', '啟用或停用功能模組、自訂名稱'))}</div>
                             </div>
                             <span class="stg-row-chev">${iconSvg('chevronRight', 18)}</span>

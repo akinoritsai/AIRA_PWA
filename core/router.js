@@ -1,4 +1,4 @@
-// core/router.js - 商業級響應式外殼（護眼企業綠＋懸浮膠囊底欄突出中鈕＋全畫面動態天氣背景與冷暖互動）
+// core/router.js - 商業級響應式外殼（護眼企業綠＋懸浮膠囊底欄突出中鈕＋全畫面動態天氣背景與冷暖互動＋新版本提示）
 import { MODULES } from './config.js';
 import {
     applySettings,
@@ -1107,6 +1107,71 @@ function injectShellStyles() {
             background: transparent; color: #64748b;
             font-size: 0.88rem; font-weight: 600; cursor: pointer; font-family: inherit;
         }
+
+        /* 新版本一鍵更新提示橫幅 */
+        .aira-update-banner {
+            position: fixed;
+            top: calc(0.75rem + env(safe-area-inset-top));
+            left: 50%;
+            transform: translate(-50%, -150%);
+            width: calc(100% - 1.5rem);
+            max-width: 420px;
+            background: #1b2430;
+            color: #ffffff;
+            border: 1px solid rgba(110, 231, 183, 0.35);
+            border-radius: 0.95rem;
+            padding: 0.72rem 0.85rem;
+            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            z-index: 98;
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s;
+        }
+        .aira-update-banner.show {
+            transform: translate(-50%, 0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .aira-update-text {
+            font-size: 0.86rem;
+            font-weight: 700;
+            line-height: 1.35;
+        }
+        .aira-update-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex-shrink: 0;
+        }
+        .aira-update-btn {
+            border: none;
+            background: #1f5c4e;
+            color: #ffffff;
+            border-radius: 0.55rem;
+            padding: 0.42rem 0.78rem;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
+            white-space: nowrap;
+        }
+        .aira-update-btn:hover { background: #277261; }
+        .aira-update-close {
+            border: none;
+            background: rgba(255, 255, 255, 0.14);
+            color: #cbd5e1;
+            width: 1.8rem;
+            height: 1.8rem;
+            border-radius: 999px;
+            font-size: 1rem;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+        }
     `;
     document.head.appendChild(style);
 }
@@ -1999,8 +2064,8 @@ async function renderHome() {
                     <div class="dash-empty">
                         <div style="color:#64748b;">${iconSvg('grid', 32)}</div>
                         <div style="font-weight:700;color:#0f172a;">${esc(t('dash.emptyTitle', '目前尚未啟用任何功能模組'))}</div>
-                        <div style="font-size:0.85rem;color:#64748b;">${esc(t('dash.emptySub', '可隨時前往模組管理開啟需要的個人工具。'))}</div>
-                        <button type="button" class="dash-empty-btn" id="dashEmptyBtn">${esc(t('dash.goManage', '前往模組管理'))}</button>
+                        <div style="font-size:0.85rem;color:#64748b;">${esc(t('dash.emptySub', '可隨時前往功能管理開啟需要的個人工具。'))}</div>
+                        <button type="button" class="dash-empty-btn" id="dashEmptyBtn">${esc(t('dash.goManage', '前往功能管理'))}</button>
                     </div>
                 `}
 
@@ -2134,11 +2199,56 @@ window.addEventListener('app:settings-changed', () => {
 });
 window.addEventListener('aira:notifications-changed', refreshUnreadIndicators);
 
+// ===== Service Worker 註冊、新版本自動偵測與一鍵更新橫幅 =====
+let swRegistration = null;
+let updateBannerShown = false;
+
+function showUpdateBanner() {
+    if (updateBannerShown) return;
+    updateBannerShown = true;
+
+    let banner = document.getElementById('airaUpdateBanner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'airaUpdateBanner';
+        banner.className = 'aira-update-banner';
+        banner.setAttribute('role', 'status');
+        banner.innerHTML = `
+            <div class="aira-update-text">發現 AIRA 新版本，點一下立即套用</div>
+            <div class="aira-update-actions">
+                <button type="button" class="aira-update-btn" id="airaUpdateNowBtn">立即更新</button>
+                <button type="button" class="aira-update-close" id="airaUpdateCloseBtn" aria-label="稍後">×</button>
+            </div>
+        `;
+        document.body.appendChild(banner);
+
+        banner.querySelector('#airaUpdateNowBtn').addEventListener('click', () => {
+            location.reload();
+        });
+        banner.querySelector('#airaUpdateCloseBtn').addEventListener('click', () => {
+            banner.classList.remove('show');
+        });
+    }
+    requestAnimationFrame(() => banner.classList.add('show'));
+}
+
 if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./serviceworker.js').catch(() => { });
+        navigator.serviceWorker.register('./serviceworker.js')
+            .then((reg) => {
+                swRegistration = reg;
+                if (reg.waiting && hadController) showUpdateBanner();
+            })
+            .catch(() => { });
         refreshUnreadIndicators();
     });
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) showUpdateBanner();
+    });
+
     navigator.serviceWorker.addEventListener('message', (e) => {
         if (!e.data) return;
         if (e.data.type === 'AIRA_PUSH_RECEIVED') {
@@ -2158,6 +2268,7 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
         refreshUnreadIndicators();
         window.dispatchEvent(new CustomEvent('aira:notifications-changed'));
+        if (swRegistration) swRegistration.update().catch(() => { });
     }
 });
 window.addEventListener('focus', refreshUnreadIndicators);

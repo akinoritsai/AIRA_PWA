@@ -34,7 +34,7 @@ export const MODULES = [
     },
     {
         id: 'module-manager',
-        name: '模組管理',
+        name: '功能管理',
         desc: '管理已內建功能模組的啟用狀態與自訂顯示名稱',
         iconKey: 'grid',
         accent: '#0f172a',

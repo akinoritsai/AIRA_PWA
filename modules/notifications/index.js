@@ -185,7 +185,7 @@ const MOD_LABEL_MAP = {
     'travel-log': '旅遊',
     'invoice-log': '發票',
     'settings': '設定',
-    'module-manager': '模組管理',
+    'module-manager': '功能管理',
     'account-push': '推播設定'
 };
 

@@ -1,4 +1,4 @@
-// modules/module-manager/index.js - 獨立模組管理（啟用開關 + 自訂顯示名稱）
+// modules/module-manager/index.js - 獨立功能管理（啟用開關 + 自訂顯示名稱）
 import { MODULES } from '../../core/config.js';
 import {
     getSettings,
@@ -21,7 +21,7 @@ function injectModuleManagerStyles() {
     const style = document.createElement('style');
     style.id = 'mmScopedStyles';
     style.textContent = `
-        .mm-page { display: flex; flex-direction: column; min-height: 100dvh; background: #f8fafc; }
+        .mm-page { display: flex; flex-direction: column; min-height: 100dvh; background: #f4f7f6; }
         .mm-body {
             width: 100%; max-width: 820px; margin: 0 auto;
             padding: 1rem 1rem calc(5.5rem + env(safe-area-inset-bottom));
@@ -31,13 +31,13 @@ function injectModuleManagerStyles() {
             .mm-body { padding: 1.5rem 2rem 2.5rem; }
         }
         .mm-banner {
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem;
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.9rem;
             padding: 1rem 1.15rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
         }
         .mm-banner-title { font-size: 1rem; font-weight: 700; color: #0f172a; margin-bottom: 0.2rem; }
         .mm-banner-sub { font-size: 0.84rem; color: #64748b; line-height: 1.45; }
         .mm-count-pill {
-            background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+            background: #e8f3ef; color: #1f5c4e; border: 1px solid #c5e2d8;
             font-size: 0.84rem; font-weight: 700; padding: 0.35rem 0.75rem;
             border-radius: 999px; white-space: nowrap; flex-shrink: 0;
         }
@@ -46,7 +46,7 @@ function injectModuleManagerStyles() {
             letter-spacing: 0.04em; padding: 0 0.25rem; margin-bottom: -0.4rem;
         }
         .mm-list {
-            background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.9rem; overflow: hidden;
+            background: #ffffff; border: 1px solid #e5ebe8; border-radius: 0.9rem; overflow: hidden;
         }
         .mm-item {
             padding: 0.95rem 1.1rem; border-bottom: 1px solid #f1f5f9;
@@ -59,9 +59,8 @@ function injectModuleManagerStyles() {
         .mm-row { display: flex; align-items: center; gap: 0.85rem; }
         .mm-ico {
             width: 2.5rem; height: 2.5rem; border-radius: 0.7rem; flex-shrink: 0;
-            background: #eff6ff; color: #2563eb; display: grid; place-items: center;
+            background: #e8f3ef; color: #1f5c4e; display: grid; place-items: center;
         }
-        .mm-ico.sys { background: #f1f5f9; color: #334155; }
         .mm-info { flex: 1; min-width: 0; }
         .mm-name-line { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
         .mm-name { font-size: 0.98rem; font-weight: 700; color: #0f172a; }
@@ -70,7 +69,6 @@ function injectModuleManagerStyles() {
         }
         .mm-status-tag.on { background: #dcfce7; color: #15803d; }
         .mm-status-tag.off { background: #e2e8f0; color: #475569; }
-        .mm-status-tag.core { background: #f1f5f9; color: #475569; }
         .mm-desc { font-size: 0.82rem; color: #64748b; margin-top: 0.15rem; line-height: 1.4; }
         .mm-actions { display: flex; align-items: center; gap: 0.65rem; flex-shrink: 0; }
         .mm-rename-btn {
@@ -90,7 +88,7 @@ function injectModuleManagerStyles() {
             width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #ffffff;
             box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25); transition: transform 0.2s;
         }
-        .mm-switch input:checked + .mm-slider { background: #2563eb; }
+        .mm-switch input:checked + .mm-slider { background: #1f5c4e; }
         .mm-switch input:checked + .mm-slider::before { transform: translateX(1.25rem); }
 
         .mm-rename-panel {
@@ -107,7 +105,7 @@ function injectModuleManagerStyles() {
             border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b;
             border-radius: 0.5rem; cursor: pointer; white-space: nowrap;
         }
-        .mm-btn.primary { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+        .mm-btn.primary { background: #1f5c4e; border-color: #1f5c4e; color: #ffffff; }
         .mm-toast {
             position: fixed; bottom: 5.2rem; left: 50%; transform: translateX(-50%);
             background: #0f172a; color: #fff; padding: 0.5rem 1rem; border-radius: 999px;
@@ -136,26 +134,25 @@ export async function mount(container) {
     function render() {
         const st = getSettings();
         const featureMods = MODULES.filter((m) => m.category === 'feature');
-        const systemMods = MODULES.filter((m) => m.category === 'system');
         const enabledCount = featureMods.filter((m) => isModuleEnabled(m)).length;
 
         container.innerHTML = `
             <section class="mm-page">
                 <header class="aira-topbar">
-                    <div class="aira-topbar-title">${esc(t('modMgr.title', '模組管理'))}</div>
+                    <div class="aira-topbar-title">${esc(t('modMgr.title', '功能管理'))}</div>
                     <div class="aira-topbar-sub">${esc(t('modMgr.headerSub', '功能開關與名稱'))}</div>
                 </header>
 
                 <div class="mm-body">
                     <div class="mm-banner">
                         <div>
-                            <div class="mm-banner-title">${esc(t('modMgr.bannerTitle', '自訂此裝置啟用的功能模組'))}</div>
-                            <div class="mm-banner-sub">${esc(t('modMgr.bannerDesc', '停用模組僅隱藏導覽與首頁入口，不會刪除本機已儲存的紀錄資料。'))}</div>
+                            <div class="mm-banner-title">${esc(t('modMgr.bannerTitle', '自訂此裝置啟用的功能'))}</div>
+                            <div class="mm-banner-sub">${esc(t('modMgr.bannerDesc', '停用功能僅隱藏導覽與首頁入口，不會刪除本機已儲存的紀錄資料。'))}</div>
                         </div>
                         <span class="mm-count-pill">${esc(t('modMgr.enabledCount', '已啟用 {on} / {total}', { on: enabledCount, total: featureMods.length }))}</span>
                     </div>
 
-                    <div class="mm-group-title">${esc(t('modMgr.secFeature', '功能模組'))}</div>
+                    <div class="mm-group-title">${esc(t('modMgr.secFeature', '功能清單'))}</div>
                     <div class="mm-list">
                         ${featureMods.map((m) => {
             const on = isModuleEnabled(m);
@@ -194,24 +191,6 @@ export async function mount(container) {
                             `;
         }).join('')}
                     </div>
-
-                    <div class="mm-group-title">${esc(t('modMgr.secSystem', '系統核心'))}</div>
-                    <div class="mm-list">
-                        ${systemMods.map((m) => `
-                            <div class="mm-item">
-                                <div class="mm-row">
-                                    <div class="mm-ico sys">${iconSvg(m.iconKey, 20)}</div>
-                                    <div class="mm-info">
-                                        <div class="mm-name-line">
-                                            <span class="mm-name">${esc(getModuleName(m.id, m.name))}</span>
-                                            <span class="mm-status-tag core">${esc(t('modMgr.coreBadge', '核心必備'))}</span>
-                                        </div>
-                                        <div class="mm-desc">${esc(t(`moduleDesc.${m.id}`, m.desc || ''))}</div>
-                                    </div>
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
                 </div>
                 <div id="mmToast" class="mm-toast"></div>
             </section>
@@ -222,7 +201,7 @@ export async function mount(container) {
                 const res = setModuleEnabled(chk.dataset.toggleMod, chk.checked);
                 if (res.ok) {
                     render();
-                    showToast(chk.checked ? t('modMgr.toastOn', '已啟用模組') : t('modMgr.toastOff', '已停用模組'));
+                    showToast(chk.checked ? t('modMgr.toastOn', '已啟用功能') : t('modMgr.toastOff', '已停用功能'));
                 }
             });
         });
